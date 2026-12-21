@@ -1,0 +1,19 @@
+﻿clip_id,filename,kind,action,中文动作,English cue,repetitions,clip_seconds,motion_seconds
+01,P01_S01_R_01_left.mp4,gesture,left,张掌向画面左侧平移,Open palm moves to image left,3,10-15,1.0-1.5
+02,P01_S01_R_02_right.mp4,gesture,right,张掌向画面右侧平移,Open palm moves to image right,3,10-15,1.0-1.5
+03,P01_S01_R_03_up.mp4,gesture,up,张掌向画面上方移动,Open palm moves up,3,10-15,1.0-1.5
+04,P01_S01_R_04_down.mp4,gesture,down,张掌向画面下方移动,Open palm moves down,3,10-15,1.0-1.5
+05,P01_S01_R_05_cw.mp4,gesture,cw,掌心从十二点方向开始顺时针画一整圈,Trace a clockwise circle starting at the top,3,10-15,1.0-1.5
+06,P01_S01_R_06_ccw.mp4,gesture,ccw,掌心从十二点方向开始逆时针画一整圈,Trace a counterclockwise circle starting at the top,3,10-15,1.0-1.5
+07,P01_S01_R_07_push.mp4,gesture,push,张掌从40厘米推向镜头至30厘米,Move open palm toward lens from 40 to 30 cm,3,10-15,1.0-1.5
+08,P01_S01_R_08_pull.mp4,gesture,pull,张掌从30厘米收回至40厘米,Move open palm away from lens from 30 to 40 cm,3,10-15,1.0-1.5
+09,P01_S01_R_09_pinch.mp4,gesture,pinch,拇指与食指由分开到指尖相触,Touch thumb and index tips together,3,10-15,1.0-1.5
+10,P01_S01_R_10_release.mp4,gesture,release,拇指与食指由相触到分开,Separate thumb and index tips from contact,3,10-15,1.0-1.5
+11,P01_S01_R_11_join.mp4,gesture,join,食指中指从V形并拢其余手指收起,Close an index and middle finger V,3,10-15,1.0-1.5
+12,P01_S01_R_12_thumb.mp4,gesture,thumb,握拳后竖拇指并短暂停留,Raise thumb from a fist and hold briefly,3,10-15,1.0-1.5
+13,P01_S01_N_13_empty.mp4,negative,empty,空场无人手保持背景不变,Empty background without a hand,0,10-15,
+14,P01_S01_R_14_hold.mp4,negative,hold,手掌放在中央静止允许自然抖动,Rest open palm at center with natural tremor,0,10-15,
+15,P01_S01_R_15_cancel.mp4,negative,cancel,右滑起势后在前四分之一停下并返回,Start rightward then abort before a quarter of the path,3,10-15,
+16,P01_S01_R_16_exit.mp4,negative,exit,手从边缘短暂探入后退出不完成动作,Enter partly from an edge and withdraw,3,10-15,
+17,P01_S01_N_17_object.mp4,negative,object,用纸板或书本经过画面手留在框外,Pass a book through view with hand outside the frame,3,10-15,
+18,P01_S01_R_18_arc.mp4,negative,arc,从画圈起点开始只画一小段弧就停止,Start a circle and stop after a short arc,3,10-15,

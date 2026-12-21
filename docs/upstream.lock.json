@@ -1,0 +1,107 @@
+[
+  {
+    "name": "esp-dl",
+    "url": "https://github.com/espressif/esp-dl.git",
+    "commit": "d2dcf39c32233a2cbadcb0c1980af7d85e4d979c",
+    "license": "MIT",
+    "dirty": false
+  },
+  {
+    "name": "esp-ppq",
+    "url": "https://github.com/espressif/esp-ppq.git",
+    "commit": "8af54796548b9b43c0b55420499ad9a300b1bc8c",
+    "license": "Apache-2.0",
+    "dirty": false
+  },
+  {
+    "name": "esp32-camera",
+    "url": "https://github.com/espressif/esp32-camera.git",
+    "commit": "823cf9d4056e47a926a095d9f7a3a250a9ee99cd",
+    "license": "Apache-2.0",
+    "dirty": false
+  },
+  {
+    "name": "hand-gesture-recognition-mediapipe",
+    "url": "https://github.com/kinivi/hand-gesture-recognition-mediapipe.git",
+    "commit": "0e737bb8c45ea03f6fafb1f5dbfe9246c34a8003",
+    "license": "Apache-2.0",
+    "dirty": false
+  },
+  {
+    "name": "handpose_x",
+    "url": "https://github.com/XIAN-HHappy/handpose_x.git",
+    "commit": "bbcfe9be0a262e898d152c6f8212ec43991e35bf",
+    "license": "MIT",
+    "dirty": false
+  },
+  {
+    "name": "mediapipe",
+    "url": "https://github.com/google-ai-edge/mediapipe.git",
+    "commit": "e9957c0b93ea2f98182e7d885eef74f4cd03fd91",
+    "license": "Apache-2.0",
+    "dirty": false
+  },
+  {
+    "name": "QuickGesture",
+    "url": "https://github.com/VierMTech/QuickGesture.git",
+    "commit": "cd39c9a4d8529a655c5bf1327e61679247dcd6f5",
+    "license": "MIT",
+    "dirty": false
+  },
+  {
+    "name": "VL53L4CD",
+    "url": "https://github.com/stm32duino/VL53L4CD.git",
+    "commit": "b6ed0e21735ccd0f220cd8f35cf896f9e11d463d",
+    "license": "BSD-3-Clause",
+    "dirty": false
+  },
+  {
+    "name": "YoloGesture",
+    "url": "https://github.com/Kedreamix/YoloGesture.git",
+    "commit": "f4e9ddb5451067c68d0eaec7e4dc63faa044b566",
+    "license": "NOASSERTION",
+    "dirty": false
+  },
+  {
+    "name": "VL53L7CX",
+    "url": "https://github.com/stm32duino/VL53L7CX.git",
+    "commit": "7b21bdb34cb06c95267f4e52e5762e6e9373a449",
+    "license": "BSD-3-Clause",
+    "dirty": false
+  },
+  {
+    "name": "V53L7CX-Library",
+    "url": "https://github.com/Twistx77/V53L7CX-Library.git",
+    "commit": "61b3a5229518ca2d29ad7641752383b20544e405",
+    "license": "BSD-3-Clause",
+    "dirty": false
+  },
+  {
+    "name": "esphome-vl53l5cx",
+    "url": "https://github.com/davidcoulson/esphome-vl53l5cx.git",
+    "commit": "f1aafd4d90b8c333c497d98edb16abe0fb614b3e",
+    "license": "MIT",
+    "dirty": false
+  },
+  {
+    "name": "mtofalib",
+    "url": "https://github.com/sumborwonpob/mtofalib.git",
+    "commit": "964c83c0ff7236784293ab71af6ead6ce17dde53",
+    "license": "GPL-3.0",
+    "dirty": false
+  },
+  {
+    "name": "ESP32-ToF-Gesture-Controller",
+    "url": "https://github.com/Lesterito/ESP32-ToF-Gesture-Controller.git",
+    "commit": "92aae3cc70e73fcf8452df7ce87e7fa452b0ee17",
+    "license": "MIT",
+    "dirty": false
+  },
+  {
+    "name": "hands-up",
+    "url": "https://github.com/rm-ccu/hands-up.git",
+    "commit": "c7de2ab1166b37546d54076288ad9ec67040fac9",
+    "license": "MIT",
+    "dirty": false
+  }
+]

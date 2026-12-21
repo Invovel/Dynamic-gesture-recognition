@@ -1,0 +1,6 @@
+/Database/
+/References/
+/build/
+__pycache__/
+sdkconfig
+managed_components/

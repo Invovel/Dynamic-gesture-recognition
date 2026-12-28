@@ -1,6 +1,10 @@
 /Database/
 /References/
 /build/
+/Models/**/*.task
+/Models/**/*.pth
+/Models/**/*.pt
+/Models/**/*.npz
 __pycache__/
 sdkconfig
 managed_components/

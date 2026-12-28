@@ -5,6 +5,11 @@ from math import hypot
 from pathlib import Path
 from statistics import median
 
+if __package__:
+    from .model_paths import model_path
+else:
+    from model_paths import model_path
+
 ROOT = Path(__file__).resolve().parents[1]
 IDS = (0, 2, 3, 4, 5, 6, 8, 9, 10, 12, 13, 16, 17, 20)
 BASE = (0, 4, 7, 10, 12)
@@ -63,7 +68,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     vision = mp.tasks.vision
     options = vision.HandLandmarkerOptions(
-        base_options=mp.tasks.BaseOptions(model_asset_path=str(ROOT/"References/hand_landmarker.task")),
+        base_options=mp.tasks.BaseOptions(model_asset_path=str(model_path("mediapipe"))),
         num_hands=1, running_mode=vision.RunningMode.IMAGE)
     rows, all_errors = [], []
     with vision.HandLandmarker.create_from_options(options) as model:

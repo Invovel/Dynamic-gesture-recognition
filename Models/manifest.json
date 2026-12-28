@@ -1,0 +1,26 @@
+{
+  "mediapipe": {
+    "name": "MediaPipe Hand Landmarker float16 v1",
+    "path": "mediapipe/hand_landmarker.task",
+    "keypoints": 21,
+    "bytes": 7819105,
+    "sha256": "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1",
+    "source": "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"
+  },
+  "rtmpose": {
+    "name": "OpenMMLab RTMPose-m Hand5 256x256",
+    "path": "rtmpose/rtmpose-m_simcc-hand5_pt-aic-coco_210e-256x256-74fb594_20230320.pth",
+    "keypoints": 21,
+    "bytes": 55287475,
+    "sha256": "b74fb5941684fe13c337b8d4fce644293e12903fed5407f8b27921f107dc6003",
+    "source": "https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/rtmpose-m_simcc-hand5_pt-aic-coco_210e-256x256-74fb594_20230320.pth"
+  },
+  "yolo": {
+    "name": "vbalab YOLO26s-Pose Hands (Ultralytics 8.4.12)",
+    "path": "yolo/yolo26s-pose-hands.pt",
+    "keypoints": 21,
+    "bytes": 25233198,
+    "sha256": "e3376287cb84e8ba5fdda8b52277cc207bdce931a559376ea957288c905c76cb",
+    "source": "https://github.com/vbalab/YOLO26s-pose-hands/blob/main/yolo26s-pose-hands.pt"
+  }
+}

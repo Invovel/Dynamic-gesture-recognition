@@ -8,7 +8,7 @@ from pc.v6_reference import CLIPS,SPANS
 DEST=ROOT/'Database'/'v8'
 
 
-def export(c,exclude=None,*,folder=None):
+def export(c,exclude=None,*,folder=None,spans=SPANS,confirmed_left=False):
     if folder is None:
         folder=DEST/('bank' if exclude is None else f'without_D{exclude}')
     folder.mkdir(parents=True,exist_ok=True)
@@ -20,8 +20,11 @@ def export(c,exclude=None,*,folder=None):
         if rule.get('builtin',True):
             for k in CLIPS:
                 if k==exclude:continue
-                with np.load(DEST/f'D{k}.npz') as z:points=z['points']
-                for a,b in SPANS[k].get(name,[]):
+                with np.load(DEST/f'D{k}.npz') as z:
+                    points=z['points']
+                    if confirmed_left:
+                        points[z['side']<.75]=np.nan
+                for a,b in spans[k].get(name,[]):
                     block=[]
                     for raw in points[a:b+1]:
                         p=select(raw)

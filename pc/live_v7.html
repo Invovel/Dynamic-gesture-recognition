@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gestures V7 · 实时诊断</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b141e;color:#e5f0fa;font:15px/1.5 "Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1410px;margin:auto;padding:18px 26px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{margin-bottom:14px}h1{font-size:22px;margin:0}strong{color:#52e3bd}small,.muted{color:#a4b8ca;font-size:13px}
+button{font:inherit;background:#22374b;border:1px solid #405266;border-radius:8px;color:#e5f0fa;cursor:pointer;padding:7px 16px}
+button:hover{background:#31516c}button:disabled{opacity:.45;cursor:default}#start{background:#54daba;color:#102b2b;font-weight:bold}
+.grid{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(355px,1fr);gap:16px}
+section,.feed{border:1px solid #273a4a;border-radius:14px;background:#122131;overflow:hidden}section{padding:15px 18px;margin-bottom:12px}
+.feed{position:relative;background:black;aspect-ratio:16/9;margin-bottom:12px}video,#overlay{width:100%;height:100%;position:absolute;inset:0;object-fit:fill}
+video{transform:scaleX(-1)}#hint{position:absolute;bottom:10px;left:12px;right:12px;background:#081420d9;border-radius:7px;padding:9px 14px}
+#status{font-size:19px;margin:6px 0;color:#85e8d6}#info{color:#b9d0e0;font-size:13px}
+.bar{height:7px;border-radius:4px;background:#303e50;overflow:hidden;margin:6px 0 12px}
+.bar i{display:block;height:100%;background:#48dbb3;width:0}#fBar{background:#ffaa73}
+h2{font-size:13px;color:#a4b8ca;letter-spacing:1px;margin:0 0 7px;font-weight:500}
+#last{font-weight:bold;font-size:20px}#reason{margin:7px 0}#details,#history{font-size:13px;color:#b9d0e0;white-space:pre-line;line-height:1.8}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}.pair canvas{width:100%;background:#0c1722;border-radius:7px;display:block;margin-top:6px}
+#top{color:#ffda99;font-size:17px;margin:3px 0}input{accent-color:#43d4b8}#fps{font-family:Consolas,monospace}
+@media(max-width:890px){.grid{grid-template-columns:1fr}main{padding:12px}}
+</style>
+<main>
+<header><h1><strong>V7</strong>　手势实时诊断</h1><div class="row"><small id="fps">等待摄像头</small>
+<label><input id="inspect" type="checkbox" checked> 逐帧诊断</label>
+<button id="start">开启摄像头</button><button id="reset">清空本轮</button><button id="stop">停止摄像头</button></div></header>
+<div class="grid"><div>
+<section id="reference" hidden style="margin-bottom:10px;padding:10px 16px">
+<div class="row"><strong id="side">MediaPipe · 等待手部</strong><label style="color:#ff9b8f"><input id="raw" type="checkbox"> 叠加 V7 原始点</label></div>
+<div id="errors" class="muted">青色为参考骨架。红色为 V7 输出。蓝框为 V7 的输入范围。</div></section>
+<div class="feed"><video id="video" playsinline autoplay muted></video><canvas id="overlay" width="960" height="540"></canvas>
+<div id="hint">请允许使用内置摄像头。画面仅在本机处理。</div></div>
+<section><div class="row"><b>最近一次采集</b><small>镜像预览 · 蓝框为模型输入区域 · 仅在内存中保留</small></div>
+<div class="pair"><div><div id="a">① 摊掌确认</div><canvas id="ca" width="480" height="270"></canvas></div>
+<div><div id="b">② 动作复采</div><canvas id="cb" width="480" height="270"></canvas></div></div></section>
+</div><aside>
+<section><h2>01　启动与取消</h2><div id="status">等待连接</div>
+<div class="row"><span>摊掌　<small>≥ 70% 连续 3 帧</small></span><b id="op">—</b></div><div class="bar"><i id="pBar"></i></div>
+<div class="row"><span>握拳　<small>结合画面变化判断</small></span><b id="cl">—</b></div><div class="bar"><i id="fBar"></i></div>
+<div id="info">等待预览数据</div></section>
+<section><h2>02　V7 单帧猜测 · 仅供观察</h2><div id="top">—</div><small id="next">额外诊断帧不会参与动作放行</small></section>
+<section><h2>03　最近一次比对</h2><div id="last">尚未复采</div><div id="reason">摊掌确认后开始观察变化</div><div id="details"></div></section>
+<section><h2>事件记录 · 最近 5 条</h2><div id="history">暂无事件</div></section>
+<small>仅显示识别结果，不触发键鼠。不录制、不上传到外网。按 Esc 或关闭页面停止。耗时为本机诊断值。</small>
+</aside></div></main>
+<script>
+const $=id=>document.getElementById(id), set=(id,t)=>$(id).textContent=t;
+const compare='__COMPARE__'==='yes', full=document.createElement('canvas');
+full.width=640;full.height=360;
+const fc=full.getContext('2d',{willReadFrequently:true});
+const faces={palm:'掌心朝镜头',back:'手背朝镜头',edge:'侧掌',unknown:'朝向不确定'};
+const sides={Left:'左手',Right:'右手','':'手别不确定'};
+const handStates={missing:'未检出手',multiple:'检测到多只手',partial:'手超出画面',uncertain:'手别不确定'};
+if(compare){
+ document.title='V7 · 手掌正反与标点对照';
+ $('reference').hidden=false;
+ document.querySelector('h1').textContent='V7  /  手掌正反与标点对照';
+ document.querySelector('video').style.visibility='hidden';
+ document.querySelector('aside h2').textContent='01　V7 原始判断 · 不使用参考点修正';
+}
+const video=$('video'), probe=document.createElement('canvas'), copy=document.createElement('canvas');
+probe.width=112; probe.height=72; copy.width=480;copy.height=270;
+const ctx=probe.getContext('2d',{willReadFrequently:true}),mem=copy.getContext('2d');
+ctx.imageSmoothingQuality='high';
+const pose={open:'摊掌',closed:'握拳',raised:'向上',lowered:'向下',left:'向左',right:'向右',back:'正反翻掌',tilt:'整掌摆动',thumb:'点赞',middle:'竖中指',transition:'过渡手形'};
+const why={cancel:'检出握拳，已清除本轮权限',gap:'帧间隔达到 120 ms，已重置',still:'预览变化不足，未复采',rebound:'摊掌分数回升，已中止',no_start:'缺少有效的摊掌确认帧',expired:'复采处理超过 40 ms',bad_start:'确认帧过期或摊掌分数不足',excluded:'非动作手形或白名单缺少对应类别',far:'与白名单原型距离过大',little:'相对摊掌的手形变化不足 0.50',weak:'候选分数低于 45%',pass:'通过白名单，本轮已用完一次触发机会',stale:'重复或过期的数据包'};
+let stream=null,run=0,historyLog=[],lastTick=0,n=0,prev=-1,source=null,begin=0;
+const pct=v=>Math.round(v*100)+'%', fmt=p=>pose[p[0]]+' '+pct(p[1]);
+async function post(path,data,headers={}){
+ const r=await fetch('/'+path,{method:'POST',body:data,headers:{'X-Session':'__TOKEN__',...headers}});
+ if(!r.ok)throw Error('本机服务异常 '+r.status);
+ return r.json()
+}
+function log(t){historyLog.unshift(new Date().toTimeString().slice(0,8)+'　'+t);historyLog.length=Math.min(5,historyLog.length);set('history',historyLog.join('\n'))}
+function marks(c,r,raw=false){
+ let g=c.getContext('2d'),w=c.width,h=c.height;
+ g.save();g.lineWidth=1.5;g.strokeStyle='#7dc5ff';g.strokeRect(w*8/112,1,w*88/112,h-2);
+ const pts=r.ref&&!raw?r.ref.points:r.points;
+ if(pts&&(!r.ref||r.ref.state==='hand')){
+ const p=pts.map(([x,y])=>[x*w,y*h]);
+ const center=[0,1].map(j=>[0,4,7,10,12].reduce((a,i)=>a+p[i][j],0)/5);
+ g.strokeStyle=raw?'#ff6f62':'#61f8ce';g.lineWidth=w/370;
+ for(let ids of [[0,1,2,3],[0,4,5,6],[0,7,8,9],[0,10,11],[0,12,13],[4,7,10,12]]){
+ g.beginPath();ids.forEach(i=>g.lineTo(...p[i]));g.stroke()}
+ p.push(center);p.forEach(([x,y],i)=>{g.beginPath();g.arc(x,y,w/202,0,2*Math.PI);g.fillStyle=raw?'#ff6f62':[3,6,9].includes(i)?'#ffb05f':i==14?'#fb7da0':'#f4fffc';g.fill()})}
+ g.restore()
+ if(!raw&&r.ref&&$('raw').checked)marks(c,r,true)
+}
+function clear(){
+ if(compare){set('side','MediaPipe · 等待手部');set('errors','青色为参考骨架。红色为 V7 输出。蓝框为 V7 的输入范围。')}
+ for(let id of ['ca','cb','overlay'])$(id).getContext('2d').clearRect(0,0,960,540);
+ set('a','① 摊掌确认');set('b','② 动作复采');set('last','尚未复采');set('reason','');set('details','');set('history','暂无事件');historyLog=[];
+ set('op','—');set('cl','—');set('info','等待预览数据');set('top','—');set('next','');
+ $('pBar').style.width=$('fBar').style.width='0%';$('last').style.color='';
+}
+function update(r,total){
+ const o=$('overlay'),og=o.getContext('2d');og.clearRect(0,0,o.width,o.height);
+ if(compare){og.save();og.translate(o.width,0);og.scale(-1,1);og.drawImage(full,0,0,o.width,o.height);og.restore()}
+ marks(o,r);
+ set('op',pct(r.op));set('cl',pct(r.cl));$('pBar').style.width=pct(r.op);$('fBar').style.width=pct(r.cl);
+ set('status',r.armed?(r.low?'手形变化中 · 等待复采':'摊掌已确认 · 等待动作'):r.locked?'已取消 · 等待再次摊掌':'等待摊掌　'+r.rise+'/3');
+ set('hint',r.armed?(r.low?'正在等待第二次采集，按自然速度完成动作。':'现在做一个动作。握拳可取消。'):'请在蓝框内摊开左手。一次摊掌只允许一个新动作。');
+ set('info','画面变化 '+r.motion.toFixed(2)+'　'+(r.low?'已等 '+r.wait+' ms · '+r.low+' 帧'+(r.slow?' · 慢速':''):'第 '+r.i+' 帧'));
+ set('top',r.top?fmt(r.top[0]):'已暂停逐帧标点');set('next',r.top?r.top.slice(1).map(fmt).join('　'):'只在确认和复采时标点');
+ if(r.ref){
+  const f=r.ref,valid=f.state==='hand';
+  set('side','MediaPipe · '+(valid?sides[f.side]+'　'+faces[f.face]:handStates[f.state]));
+  set('errors',valid&&f.errors?'指尖偏差 / 掌尺度　拇 '+f.errors[0].toFixed(2)+'　食 '+f.errors[1].toFixed(2)+'　中 '+f.errors[2].toFixed(2):'青色为参考骨架。勾选叠加可检查 V7 的偏移。');
+  set('hint',!valid?handStates[f.state]+' · 暂停画骨架，右侧保留 V7 原始猜测':f.outside?'手指超出 V7 蓝框，局部输入不完整':
+   f.errors&&Math.max(...f.errors)>.5?'两套标点明显分歧 · 请对照橙色指尖与真实手指':'青色为独立参考 · 单帧朝向和动作判断分开显示');
+  if(f.turn)log('参考朝向 · '+f.turn.split('-').map(t=>faces[t]).join(' → '));
+  if(!valid)set('status','参考无有效单手 · V7 '+(r.armed?'已启动':'未启动'));
+ }
+ if(!r.mode)return;
+ if(['wake','verify'].includes(r.mode)){
+  const k=r.mode==='wake'?'a':'b',c=$('c'+k);c.getContext('2d').drawImage(copy,0,0);marks(c,r);
+  if(k==='a'){
+   begin=r.clock;set('a','① 摊掌确认 · 帧 '+r.i);set('b','② 等待复采');$('cb').getContext('2d').clearRect(0,0,480,270);
+   log(r.why==='wake'?'摊掌确认 · 帧 '+r.i:why[r.why]);
+   if(r.why==='wake')return;
+  }else set('b','② 复采 · 帧 '+r.i+' · 间隔 '+(r.clock-begin)+' ms')
+ }
+ const d=r.decision,pass=r.why==='pass',title=(compare?'V7 ':'')+(r.mode==='verify'?(pass?'放行 · ':'拦截 · ')+fmt(r.proposal[0]):(r.mode==='cancel'?'握拳取消':'采集中止'));
+ set('last',title);$('last').style.color=pass?'#60ebc4':'#ffbb7e';set('reason',why[r.why]||r.why);
+ const lines=[];
+ if(r.mode==='verify'){
+  lines.push('初判 '+fmt(r.top[0])+(r.aux?'　辅助 '+fmt(r.aux[0]):''));
+  if(d.dist!=null)lines.push('候选距离 '+d.dist.toFixed(2)+' / 上限 2.00　变化 '+d.change.toFixed(2),'最近原型 '+pose[d.nearest]+' '+d.best.toFixed(2)+' · 允许差 1.00');
+  lines.push('本机计算 '+r.cost+' ms　页面往返 '+total+' ms')
+ }
+ set('details',lines.join('\n'));log(title+(pass?'':' · '+why[r.why]));
+}
+function schedule(id){if(id!==run||!stream)return;
+ if(video.requestVideoFrameCallback)video.requestVideoFrameCallback(()=>tick(id));else requestAnimationFrame(()=>tick(id))}
+async function tick(id){
+ if(id!==run||!stream)return;
+ if(video.readyState<2||video.currentTime===prev)return schedule(id);
+ prev=video.currentTime;
+ const stamp=performance.now();
+ if(compare)fc.drawImage(video,0,0,640,360);
+ ctx.drawImage(video,0,0,112,72);const rgba=ctx.getImageData(0,0,112,72).data,b=new Uint8Array(88*72+(compare?640*360*4:0));
+ if(compare)b.set(fc.getImageData(0,0,640,360).data,6336);
+ for(let y=0,j=0;y<72;y++)for(let x=8;x<96;x++){
+  const k=4*(112*y+111-x);b[j++]=(77*rgba[k]+150*rgba[k+1]+29*rgba[k+2]+128)>>8;
+ }
+ mem.setTransform(-1,0,0,1,480,0);mem.drawImage(compare?full:video,0,0,480,270);
+ try{
+ const r=await post('frame',b,{'X-Stamp':String(Math.round(stamp)),'X-Inspect':$('inspect').checked?'1':'0'});
+ if(id!==run)return;
+ update(r,Math.round(performance.now()-stamp));n++;
+ if(stamp-lastTick>800){set('fps',(1000*n/(stamp-lastTick)).toFixed(1)+' FPS · '+r.cost+' ms');lastTick=stamp;n=0}
+ schedule(id)
+ }catch(e){if(id===run)stop('本地服务异常 · '+e.message,'error')}
+}
+function stop(message='摄像头已停止',state='stop'){
+ ++run;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;
+ clear();fc.clearRect(0,0,640,360);mem.clearRect(0,0,480,270);ctx.clearRect(0,0,112,72);set('hint',message);set('status',message);set('fps','未采集');
+ $('start').disabled=false;$('stop').disabled=$('reset').disabled=true;post(state).catch(()=>{})
+}
+async function start(){
+ const id=++run;clear();$('start').disabled=true;$('stop').disabled=false;$('reset').disabled=true;
+ set('status','请求摄像头权限');set('hint','请允许使用摄像头。仅处理本机画面。');
+ try{
+ await post('opening');
+ if(id!==run)return;
+ const s=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}},audio:false});
+ if(id!==run){s.getTracks().forEach(t=>t.stop());return}
+ stream=s;s.getVideoTracks()[0].onended=()=>{if(id===run)stop('摄像头已断开','error')};
+ video.srcObject=s;await video.play();await post('start');
+ if(id!==run)return;
+ $('reset').disabled=false;lastTick=performance.now();n=0;prev=-1;set('status','摄像头已连接');schedule(id);
+ }catch(e){if(id===run)stop(e.name==='NotAllowedError'?'请在浏览器地址栏允许摄像头后重试':'摄像头连接失败 · '+e.name,e.name==='NotAllowedError'?'denied':'error')}
+}
+$('start').onclick=start;$('stop').onclick=()=>stop();
+$('reset').onclick=async()=>{let id=++run;clear();try{await post('start');schedule(id)}catch{stop('请重启本机服务','error')}};
+window.onkeydown=e=>{if(e.key==='Escape')stop()};
+window.addEventListener('pagehide',()=>stop());
+document.addEventListener('visibilitychange',()=>{if(document.hidden){const id=run;setTimeout(()=>{if(document.hidden&&id===run&&stream)stop('页面隐藏，已停止摄像头','hidden')},15000)}});
+if(compare){
+ $('stop').disabled=$('reset').disabled=true;
+ set('hint','点击右上角「开启摄像头」。仅在本机处理，不保存画面。');
+ set('status','等待手动开启');pose.back='翻掌候选'
+}else start()
+</script></html>

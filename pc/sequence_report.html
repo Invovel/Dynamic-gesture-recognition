@@ -1,0 +1,80 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>连续动作复核 · S04</title>
+<style>
+*{box-sizing:border-box}body{font:15px/1.6 "Microsoft YaHei",sans-serif;margin:auto;max-width:1500px;padding:22px 3%;background:#f1f4f5;color:#18343f}
+h1,h2,p{margin:0}h1{font-size:26px;letter-spacing:.02em}h2{font-size:18px}header,nav,.bar{display:flex;gap:9px;flex-wrap:wrap;align-items:center}header{justify-content:space-between;margin-bottom:15px}
+small,footer{color:#4b6670}button{font:inherit;padding:7px 13px;background:#fff;border:1px solid #cbd9db;cursor:pointer;color:#154f50;border-radius:8px}
+button.on,button:hover{background:#07625d;color:white;border-color:#07625d}button:focus-visible{outline:3px solid #e3ac51}article,aside{padding:18px;background:white;border:1px solid #dae3e6;border-radius:14px;min-width:0}
+main{display:grid;grid-template-columns:1.18fr 1fr;gap:16px}#stage{position:relative;background:#102834;aspect-ratio:16/9;border-radius:9px;overflow:hidden}
+video,canvas{display:block;width:100%;height:100%;position:absolute;inset:0}video{transform:scaleX(-1)}canvas{pointer-events:none}input[type=range]{width:100%;margin:10px 0}input{accent-color:#106764}
+#list{max-height:68vh;overflow:auto;padding:2px}#list button{display:block;width:100%;margin:0 0 8px;text-align:left;padding:10px 13px;border-left:4px solid #aaccca}
+#list button span{display:block;font-size:13px;opacity:.9;margin-top:3px}#list button.flag{border-left-color:#df8737}#now{font-size:16px;font-weight:bold;color:#15665d;margin:12px 0 3px}
+#stats{padding:6px 0 10px}a{color:#0d6869}footer{margin:16px 0;font-size:14px}#err{color:#a14718}.bar{margin:0 0 10px;font-size:14px}
+.tag{color:#54717b;font-size:13px;letter-spacing:.08em}#quality,#fine{font-size:14px;color:#40636d}#quality{margin:7px 0}#clock{font-variant-numeric:tabular-nums}
+details{margin-top:12px}summary{cursor:pointer}#legend{margin-top:10px}#count{margin-left:auto;font-size:13px}#clock{margin-left:auto}#filter{max-width:130px;border:1px solid #cbd9db;border-radius:8px;padding:8px;background:white}
+@media(max-width:940px){main{grid-template-columns:1fr}#list{max-height:48vh}body{padding:10px}article,aside{padding:12px}}
+</style>
+<header><div><div class="tag">GESTURES　 /　 S04　 /　 14 ＋ 1</div><h1>连续动作复核</h1></div><nav id="clips"></nav></header>
+<main><article><h2 id="title"></h2><div id="stats"></div>
+<div id="stage"><video muted playsinline preload="auto"></video><canvas width="800" height="450"></canvas></div>
+<div id="err"></div><input type="range" min="0" max="20" step="0.001" value="0" aria-label="定位到录像时间">
+<div class="bar"><button id="play">播放</button><button id="reset">从头播放</button><button id="speed">速度 ×1</button><span id="clock"></span></div>
+<div class="bar"><label><input id="overlay" type="checkbox" checked>叠加标点</label><label><input id="hide" type="checkbox">仅骨架</label><button id="prev">上一采样</button><button id="next">下一采样</button></div>
+<p id="now"></p><p id="fine"></p><p id="quality"></p>
+<small id="legend">镜像视角　绿色为三方一致，橙色为两方一致，紫色为派生掌心。每三帧取一帧，叠加最近一次采样的标点。</small></article>
+<aside><div class="bar"><button id="group">动作组</button><button id="phase">短相位</button><button id="check">优先回看</button><span id="count"></span></div>
+<div id="list"></div></aside></main>
+<footer><p>点击条目可回放动作前后。橙边表示可用采样不足一半、严格通过数为零或短相位疑似回位。动作组依据原片抽查划分，包含保持和换形。短相位按时间中点归组，不能直接等同于指令次数。</p>
+<details><summary>质量标准与导出文件</summary><p>可用采样要求腕、四指根和拇食中三个指尖均有至少两套结果接近。严格通过要求三个指尖都获三套结果支持。双手组要求两只手同时通过。三模型一致性不能代替手工标注的准确率。自动相位的拇指状态由起手几何估计，动作组拇指状态来自原片抽查。</p>
+<p><a href="windows.csv">分组明细</a>　<a href="events.csv">相位时间表</a>　<a href="fingers.csv">三指特征</a>　<a href="clips.csv">录像质量</a>　<a href="S03_S04.sqlite">融合数据库</a>　<a href="S03_S04_14plus1.npz">14＋1 坐标</a></p></details></footer>
+<script>
+const data=/*DATA*/null,$=x=>document.querySelector(x),v=$('video'),slider=$('input'),ctx=$('canvas').getContext('2d');
+let clip,mode='group',stopAt=Infinity,current=-1,index=0;
+const sec=n=>(n/1000).toFixed(2);
+function button(parent,text,fn){const b=document.createElement('button');b.textContent=text;b.onclick=fn;parent.appendChild(b);return b}
+function choose(k){clip=data[k];v.pause();stopAt=Infinity;v.src='../recordings/raw/'+encodeURIComponent(clip.clip.filename);$('#err').textContent='';$('#speed').textContent='速度 ×1';v.playbackRate=1;slider.value=0;
+for(const b of $('#clips').children)b.classList.toggle('on',b.textContent===k);
+const c=clip.clip;$('#title').textContent=k+'　'+c.filename;$('#stats').textContent=c.windows+' 组　'+c.raw_events+' 个短相位　可用 '+c.usable+'/'+c.sampled+'　严格 '+c.strict;render()}
+function render(){
+ for(const m of ['group','phase','check'])$('#'+m).classList.toggle('on',mode===m);
+ const list=$('#list');list.replaceChildren();
+ for(const r of mode==='phase'?clip.events:clip.parts){
+ const flag=r.review==='优先回看'||!!r.note;if(mode==='check'&&!flag)continue;
+ const b=button(list,sec(r.start_ms)+'–'+sec(r.end_ms)+' 秒　'+(r.action||r.motion),()=>{v.currentTime=Math.max(0,r.start_ms/1000-.12);stopAt=r.end_ms/1000+.15;v.play()});
+ b.dataset.start=r.start_ms;b.dataset.end=r.end_ms;b.classList.toggle('flag',flag);
+ const s=document.createElement('span');s.textContent=r.segment+'　'+r.thumb+'　'+(r.action?'可用 '+r.usable+'/'+r.sampled+'　严格 '+r.strict+'　'+r.raw_events+' 个相位':(r.gap_ms==null?'起始':'间隔 '+r.gap_ms+' ms')+'　'+r.note);b.appendChild(s)}
+ $('#count').textContent=list.children.length+' 条';if(!list.children.length)list.textContent='本段无对应条目。';
+ list.scrollTop=0;current=-1}
+function draw(i){
+ ctx.clearRect(0,0,800,450);
+ if(!$('#overlay').checked&&!$('#hide').checked)return;
+ for(let h=0;h<2;h++){
+ const p=clip.xy[i][h],votes=clip.masks[i][h];ctx.strokeStyle=h?'#94bbff':'#e3fdf1';ctx.shadowColor='#0f1c27';ctx.shadowBlur=3;
+ for(const chain of [[0,1,2,3],[0,4,5,6],[0,7,8,9],[0,10,11],[0,12,13],[4,7,10,12]]){
+ ctx.lineWidth=chain[1]<10?3:1.6;
+ for(let j=1;j<chain.length;j++){let a=p[chain[j-1]],b=p[chain[j]];if(a[0]<0||b[0]<0)continue;ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke()}}
+ p.forEach(([x,y],j)=>{if(x<0)return;ctx.fillStyle=j===14?'#df9bff':votes[j]===7?'#3ff3aa':'#ffb436';ctx.beginPath();ctx.arc(x,y,4.5,0,7);ctx.fill();if([3,6,9,14].includes(j)){ctx.font='bold 15px Microsoft YaHei';ctx.fillText(({3:'拇',6:'食',9:'中',14:h?'右':'左'})[j],x+6,y-6)}})
+ }}
+function tick(){
+ const t=v.currentTime*1000;if(v.currentTime>=stopAt){v.pause();stopAt=Infinity}
+ if(t!==current){current=t;slider.value=t/1000;$('#clock').textContent=sec(t)+' / 20 秒';
+ const active=r=>r.start_ms<=t&&t<r.end_ms,p=clip.parts.find(active),q=clip.events.find(active);
+ $('#now').textContent=p?p.segment+'　'+p.action:'播放结束';
+ $('#fine').textContent=q?'自动相位　'+q.motion+'　'+q.thumb+'　'+q.note:'当前无自动短相位';
+ let i=clip.time.findIndex(x=>x>=t);if(i<0)i=clip.time.length-1;if(i>0&&t-clip.time[i-1]<clip.time[i]-t)i--;
+ index=i;draw(i);$('#quality').textContent='采样帧 '+clip.frame[i]+'　'+sec(clip.time[i])+' 秒　'+['待核','可用','严格通过'][clip.quality[i]];
+ for(const b of $('#list').children)b.classList.toggle('on',Number(b.dataset.start)<=t&&t<Number(b.dataset.end))}
+ requestAnimationFrame(tick)}
+v.onerror=()=>{$('#err').textContent='无法读取原片。请在本机打开，保持 stream_study 与 recordings 两个目录相邻。'};
+v.onplay=()=>$('#play').textContent='暂停';v.onpause=()=>$('#play').textContent='播放';
+slider.oninput=()=>{stopAt=Infinity;v.currentTime=+slider.value};
+$('#play').onclick=()=>{stopAt=Infinity;v.paused?v.play():v.pause()};
+$('#reset').onclick=()=>{stopAt=Infinity;v.currentTime=0;v.play()};
+$('#speed').onclick=()=>{v.playbackRate=v.playbackRate===1?0.5:1;$('#speed').textContent='速度 ×'+v.playbackRate};
+$('#overlay').onchange=()=>draw(index);
+$('#hide').onchange=()=>{v.style.opacity=$('#hide').checked?'0':'1';$('#overlay').disabled=$('#hide').checked;draw(index)};
+for(const m of ['prev','next'])$('#'+m).onclick=()=>{v.pause();stopAt=Infinity;v.currentTime=clip.time[Math.max(0,Math.min(clip.time.length-1,index+(m==='prev'?-1:1)))]/1000};
+for(const m of ['group','phase','check'])$('#'+m).onclick=()=>{mode=m;render()};
+for(const k of Object.keys(data))button($('#clips'),k,()=>choose(k));
+choose('D01');tick()
+</script></html>

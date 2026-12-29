@@ -38,7 +38,7 @@ def inspect(path):
         tags.append("fps")
     if min(gaps)<=0 or max(gaps)>1.5*period or min(gaps)<0.5*period:
         tags.append("check_pts")
-    if not 9.9<=duration<=15.1:
+    if not 9.9<=duration<=20.1:
         tags.append("duration")
     if info.stderr:
         tags.append("decode_warning")

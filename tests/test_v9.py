@@ -52,6 +52,292 @@ def landmarks(p):
 
 @unittest.skipUnless(MODEL.exists(),'train V9 first')
 class TestV9(unittest.TestCase):
+    def test_arc_bridge_needs_both_ends_and_uses_measured_middle(self):
+        from pc.v9_burst import Shot
+        for sign,label in ((1,'cw'),(-1,'ccw')):
+            rx=self.path_receiver()
+            rx.c['bridge_turns']=True
+            rx.evidence=Evidence()
+            rx.sweep=''
+            rx.prefix=()
+            rx.lift=None
+            rx.origin=open_hand()
+            rx.first_labels=()
+            for endpoints in [(0,5),(0,),(5,),()]:
+                shots=[]
+                for j,t in enumerate(np.linspace(0,2*np.pi,6)):
+                    p=open_hand()
+                    if j in endpoints:
+                        p[[11,13]]=p[[10,12]]
+                    p[:,:2]+=[sign*np.sin(t)*32/640,-np.cos(t)*32/360]
+                    shots.append(Shot(j,j*33,p,Evidence(),()))
+                rx.prefix_group=shots[:3]
+                rx.review_group=shots[3:]
+                rx.action_poses=np.stack([s.pose for s in shots[3:]])
+                rx.reviewed_pose='whole'
+                rx.arc_reference=''
+                decision=rx.review_motion(VERIFY,'',False)
+                if len(endpoints)==2:
+                    self.assertEqual(decision,label)
+                    self.assertEqual(rx.reviewed_pose,'three')
+                    self.assertEqual(len(rx.turn_frames),4)
+                else:
+                    self.assertNotIn(decision,('cw','ccw'))
+
+    def test_position_timer_ignores_posture_jitter_not_travel(self):
+        from pc.v9_burst import BurstCamera
+        camera=BurstCamera(profile())
+        p=open_hand()
+        camera.begin(0,p,features(p))
+        camera.evidence=Evidence()
+        def observe(ms,dx):
+            q=p+[dx,0,0]
+            return Sample.observe(ms,q,features(q))
+        start=observe(0,0)
+        self.assertFalse(camera.position_settled(start,33))
+        still=observe(510,.004)
+        still.f['spread']+=.5
+        self.assertGreater(camera.displacement(start,still),.25)
+        self.assertTrue(camera.position_settled(still,33))
+        camera.recovered=500
+        self.assertFalse(camera.position_settled(still,33))
+        camera.recovered=None
+        for motion in (Evidence(flip_sign=1),Evidence(arc=1,sweep=1)):
+            camera.evidence=motion
+            self.assertFalse(camera.position_settled(still,33))
+        camera.evidence=Evidence()
+        camera.begin(600,p,features(p))
+        for i in range(20):
+            self.assertFalse(camera.position_settled(observe(600+33*i,.004*i),33))
+
+    def path_receiver(self):
+        from pc.v9_burst import BurstReceiver
+        from pc.v9_compare import lane_profile
+        rx=BurstReceiver(lane_profile('assist'),EmptyBank())
+        rx.reviewed_pose='three'
+        rx.bias=0.
+        rx.arc_reference=''
+        rx.evidence=Evidence(tip_x=.39)
+        rx.review_axis='right'
+        rx.review_scores={}
+        rx.path_match=dict(accepted=True,label='双指向右')
+        return rx
+
+    def test_path_unknown_recovery_only_creates_preview(self):
+        from pc.v8_flow import Result
+        from pc.v9_input import UplinkPreview
+        rx=self.path_receiver()
+        result=rx.review_paths(VERIFY,Result('unknown'),200,190)
+        self.assertEqual((result.status,result.decision,result.prediction),('preview','right',''))
+        guard=UplinkPreview()
+        guard.check(1,START,Result('armed'),0,None)
+        guard.check(1,FIRST,Result('first'),30,None)
+        self.assertEqual(guard.check(1,VERIFY,result,200,250),('unverified',None))
+
+    def test_manual_path_match_needs_separation_and_motion(self):
+        from pc.v8_flow import Result
+        from pc.v9_reference import pose_trace, reference_match, reference_radii
+        rx=self.path_receiver()
+        rx.path_match={}
+        rx.reviewed_pose='four'
+        poses=np.stack([open_hand()+[0,y,0] for y in (0,-.04,-.08)])
+        times=[0,50,100]
+        ref=dict(pose='whole',label='raised',source='a',id='a',**pose_trace(poses,times))
+        other=dict(ref,id='b',source='b',label='left')
+        refs=[ref,other]
+        def match():
+            return reference_match(poses,times,'four',refs,radii=reference_radii(refs))
+        self.assertFalse(match()['accepted'])
+        other['path']=(np.array(ref['path'])+1).tolist()
+        rx.manual_match=match()
+        self.assertTrue(rx.manual_match['accepted'])
+        rx.review_axis='other'
+        rx.nearest='raised'
+        self.assertFalse(rx.review_paths(VERIFY,Result('unknown'),200,190).decision)
+        rx.evidence=Evidence(dy=-.47)
+        self.assertEqual(rx.review_paths(VERIFY,Result('unknown'),200,190).proposal,'raised')
+        rx.evidence=Evidence(dy=-.47,arc=.8,sweep=2)
+        self.assertFalse(rx.review_paths(VERIFY,Result('unknown'),200,190).decision)
+
+    def test_path_conflict_requests_one_extra_in_original_set(self):
+        from pc.v8_flow import Result
+        rx=self.path_receiver()
+        rx.evidence=Evidence(tip_x=.39,dy=-.4)
+        rx.review_axis='raised'
+        result=rx.review_paths(VERIFY,Result('unknown'),200,190)
+        self.assertEqual(result.status,'fallback')
+        self.assertEqual(rx.remaining,('right','raised'))
+        self.assertEqual(rx.review_paths(EXTRA,Result('unknown'),250,240).status,'unknown')
+        rx.review_axis='left'
+        rx.path_match=dict(accepted=True,label='双指向左')
+        rx.evidence=Evidence(dx=-.6)
+        self.assertFalse(rx.review_paths(EXTRA,Result('unknown'),270,260).decision)
+
+    def test_path_never_overrides_rejection_or_disabled_action(self):
+        from pc.v8_flow import Result
+        rx=self.path_receiver()
+        for state in ('cancel','expired','conflict','fallback','outside'):
+            self.assertEqual(rx.review_paths(VERIFY,Result(state),200,190).status,state)
+        rx.c['gestures']['right']['enabled']=False
+        self.assertFalse(rx.review_paths(VERIFY,Result('unknown'),200,190).decision)
+
+    def burst(self,poses):
+        from pc.v9_burst import BurstCamera,BurstReceiver
+        c=profile()
+        a,b=BurstCamera(c),BurstReceiver(c,EmptyBank())
+        rows=[]
+        for i,p in enumerate(poses):
+            before=a.state
+            packet=a.push(i,i*33,1,landmarks(p))
+            if packet:
+                r=b.push(packet,i*33+12)
+                rows.append(event_record(i,i*33,1,a.points,before,a,b,packet,r))
+        return rows
+
+    def test_rapid_onset_uses_real_disjoint_triplets(self):
+        p=open_hand()
+        lift=p+[0,-.11,0]
+        events=self.burst([p]*7+[lift]*16)
+        first,second=[e for e in events if e['packet'] in ('FIRST','VERIFY')]
+        self.assertEqual(first['sample_reason'],'onset')
+        self.assertEqual(first['sample_frames'],[5,6,7])
+        frames=first['sample_frames']+second['sample_frames']
+        self.assertEqual(len(set(frames)),6)
+        self.assertEqual(frames,sorted(frames))
+        self.assertFalse(first['decision'])
+        # Retain the session, but discard the open-palm buffer on a gap.
+        events=self.burst([p]*6+[None]+[lift]*16)
+        first=next(e for e in events if e['packet']=='FIRST')
+        self.assertGreater(min(first['sample_frames']),6)
+
+    def test_sweep_needs_both_fingers_in_two_observations(self):
+        from pc.v9_stroke import lateral_stroke,broad_left
+        p=open_hand()
+        for dx,label in ((.19,'right'),(-.19,'left')):
+            q=p.copy()
+            q[[6,9],:2]+=[dx,.09]
+            self.assertEqual(lateral_stroke(p,q,q),label)
+            self.assertFalse(lateral_stroke(p,p,q))
+            q[9]=p[9]
+            self.assertFalse(lateral_stroke(p,q,q))
+        q=p.copy()
+        q[[6,9],0]-=.10
+        self.assertFalse(broad_left(p,q,q))
+        q[:,0]-=.17
+        self.assertTrue(broad_left(p,q,q))
+
+    def test_thumb_requires_extension_and_folded_fingers(self):
+        from pc.v9_stroke import raised_thumb
+        q=turn(closed())
+        self.assertFalse(raised_thumb(q))
+        q[1:4,:2]=q[4,:2]+[[.02,.08],[.04,-.03],[.06,-.15]]
+        self.assertTrue(raised_thumb(q))
+        q[9]=turn(open_hand())[9]
+        self.assertFalse(raised_thumb(q))
+
+    def test_turn_requires_upright_spread_before_crossing_only(self):
+        p=open_hand()
+        four=p.copy()
+        four[3]=four[4]
+        horizontal=p.copy()
+        xy=(p[:,:2]-p[14,:2])*[640,360]
+        horizontal[:,:2]=p[14,:2]+xy[:,::-1]*[-1,1]/[640,360]
+        for start in (four,horizontal):
+            events=self.burst([p]*3+[start]*5+[turn(start)]*22)
+            self.assertFalse(any(r['flip'] or r['decision']=='palm_to_back' for r in events))
+        events=self.burst([p]*3+[turn(four)]*22)
+        self.assertEqual([r['decision'] for r in events if r['decision']],['palm_to_back'])
+
+    def test_thumb_next_to_index_and_occluded_endpoint(self):
+        p=open_hand()
+        q=p.copy()
+        q[[11,13]]=q[[10,12]]
+        q[3]=q[4]+[.013,-.025,0]
+        q[1]=q[3]-[.025,0,0]
+        q[2]=(q[3]+q[1])/2
+        self.assertLess(features(q)['thumb'],.65)
+        for label,(dx,dy) in zip(LABELS,[(1,0),(-1,0),(0,-1),(0,1)]):
+            seq=[p]*3+[q+np.array([dx,dy,0])*min(63,i*7)/[640,360,640] for i in range(20)]
+            seq[14][3]=seq[14][4]
+            row=next(r for r in self.burst(seq) if r['packet']=='VERIFY')
+            self.assertEqual(row['frame_pose'],'two')
+            self.assertEqual(row['gesture_id'],'three_'+label)
+
+    def test_lift_uses_middle_and_peak_before_return(self):
+        p=open_hand()
+        seq=[p]*3
+        for dy in [10,20,30,42,54,63,60,57,51,45,39,32,28,25,20,15]:
+            q=p.copy()
+            q[:,:2]=p[14,:2]+(p[:,:2]-p[14,:2])*(1+dy/300)-[0,dy/360]
+            seq.append(q)
+        row=next(r for r in self.burst(seq) if r['packet']=='VERIFY')
+        self.assertEqual(row['decision'],'raised')
+        self.assertEqual(row['model_frames'],sorted(set(row['model_frames'])))
+        self.assertLess(row['model_frames'][-1],row['frame'])
+        self.assertEqual(len(row['sample_areas']),3)
+
+    def test_circles_across_changes_in_palm_normal(self):
+        p=open_hand()
+        for pose,tips in [('two',[6,9]),('three',[3,6,9])]:
+            for sign,label in ((1,'cw'),(-1,'ccw')):
+                seq=[p]*3
+                for t in np.linspace(0,2*np.pi,37):
+                    q=p.copy()
+                    q[4,2]=.14*np.sin(t)
+                    q[[11,13]]=q[[10,12]]
+                    if pose=='two':
+                        q[3]=q[4]
+                    else:
+                        q[3,2]=-.08
+                    q[tips,:2]+=[sign*np.sin(t)*22/640,-np.cos(t)*22/360]
+                    seq.append(q)
+                rows=self.burst(seq)
+                self.assertEqual([r['gesture_id'] for r in rows if r['decision']],[pose+'_'+label])
+
+    def test_slow_arc_compares_three_displacements_in_original_budget(self):
+        p=open_hand()
+        for pose,tips in [('two',[6,9]),('three',[3,6,9])]:
+            for sign,label in ((1,'cw'),(-1,'ccw')):
+                seq=[p]*3
+                for t in np.linspace(0,2*np.pi,57):
+                    q=p.copy()
+                    q[[11,13]]=q[[10,12]]
+                    if pose=='two':
+                        q[3]=q[4]
+                    else:
+                        q[3,2]=-.08
+                    q[tips,:2]+=[sign*np.sin(t)*22/640,-np.cos(t)*22/360]
+                    seq.append(q)
+                rows=self.burst(seq)
+                self.assertEqual([r['packet'] for r in rows],['START','FIRST','VERIFY','EXTRA'])
+                first,check=rows[1:3]
+                self.assertEqual(len(set(check['turn_frames'])),4)
+                self.assertEqual(check['gesture_id'],pose+'_'+label)
+                self.assertLessEqual(check['ms']-first['sample_ms'][0],510)
+                self.assertFalse(rows[3]['reserve_used'])
+
+    def test_projected_turn_requires_all_tips_and_retains_winding(self):
+        from pc.v9_trajectory import projected_turn
+        for n in (2,3):
+            for sign,label in ((1,'cw'),(-1,'ccw')):
+                t=np.linspace(0,1.6*np.pi,12)
+                track=np.stack([90*np.cos(t),sign*55*np.sin(t)],axis=1)
+                tips=np.repeat(track[:,None],n,axis=1)
+                turn,indices=projected_turn(tips,70)
+                self.assertEqual(turn,label)
+                self.assertEqual(len(set(indices)),4)
+                tips[:,0]=tips[0,0]
+                self.assertEqual(projected_turn(tips,70)[0],'')
+
+    def test_position_review_rejects_pause_straight_line_and_reversal(self):
+        from pc.v9_trajectory import position_turn
+        e=Evidence(arc=.7,sweep=1.4,radius=.5)
+        for track in ([[0,0],[1,0],[1,0],[1,1]],
+                      [[0,0],[1,0],[2,0],[3,0]],
+                      [[0,0],[1,0],[1,1],[2,1]]):
+            tips=np.repeat(np.array(track)[:,None,:],2,axis=1)
+            self.assertEqual(position_turn(tips,e),'')
+
     def test_reflection_and_zoom(self):
         rng=np.random.default_rng(7)
         p=rng.normal(size=(10,3,9,2))

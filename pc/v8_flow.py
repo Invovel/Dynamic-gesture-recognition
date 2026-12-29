@@ -269,6 +269,7 @@ class Result:
 
 class Receiver:
     """The caller must cancel on transport loss. This dry run never injects keys."""
+    adaptive_sampling=False
     is_open=staticmethod(opened)
     in_range=staticmethod(inside)
     def __init__(self,c,bank):
@@ -326,8 +327,11 @@ class Receiver:
             if stamp-self.first_ms<c['min_verify_ms']-.001:return self.halt('premature')
             self.deadline=stamp+MAX_WAIT
             self.candidates=candidates(f,c)
-            if stamp-self.first_ms>c['max_verify_ms']+120:return self.halt('old')
+            if not self.adaptive_sampling and stamp-self.first_ms>c['max_verify_ms']+120:return self.halt('old')
         elif kind==EXTRA and self.state=='ambiguous':
+            if self.adaptive_sampling:
+                if stamp>self.deadline:return self.halt('expired')
+                self.deadline=stamp+MAX_WAIT
             self.candidates=[l for l in candidates(f,c) if l in self.candidates]
         else:
             return self.halt('order')

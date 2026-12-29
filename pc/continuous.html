@@ -1,0 +1,49 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>S04 · 连续动作复核</title>
+<style>
+body{background:#eef3f5;color:#183443;font:16px/1.6 "Microsoft YaHei",sans-serif;margin:auto;padding:24px;max-width:1250px}
+small,p{color:#496779}h1{margin:0;font-size:27px}section{display:grid;grid-template-columns:1.05fr 1fr;gap:18px}article,aside{background:white;padding:18px;border-radius:14px;min-width:0}
+video{display:block;width:100%;transform:scaleX(-1);background:#102838;border-radius:8px}
+button,select{color:#125e58;background:#e2f4ef;border:0;border-radius:8px;cursor:pointer;padding:9px;font:inherit}
+select{max-width:100%;margin:12px 0}button{margin:10px 8px 0 0}b{color:#11645c}
+table{width:100%;font-size:14px;border-collapse:collapse;text-align:left;white-space:nowrap}td,th{padding:10px 6px;border-bottom:1px solid #e4edef}th{position:sticky;top:0;background:#fff}
+tbody tr{cursor:pointer}tr.active,tr:hover{background:#dcf6ed}td:last-child{color:#9a5e23}aside{overflow:auto;max-height:76vh}
+@media(max-width:920px){section{grid-template-columns:1fr}body{padding:10px}}
+</style>
+<h1>连续动作复核 · S04</h1>
+<p>视频按镜像方向播放。点击任意一行回看动作前后。候选包含准备和回位，不代表实际指令次数。</p>
+<section><article>
+<select id="pick" aria-label="选择录像"></select>
+<video muted playsinline preload="metadata"></video>
+<button id="play">播放 / 暂停</button><button id="reset">从头播放</button><button id="speed">速度 ×1</button>
+<p><b id="clock"></b></p><small>间隔指上一候选结束至当前候选开始的录像时间。拇指为起手时的几何估计，遮挡时需看原片。反向提示仅供核对，未自动扣除。</small>
+<p><a href="continuous.csv">打开时间明细 CSV</a></p>
+</article><aside><b id="count"></b>
+<table><thead><tr><th>序号</th><th>时间 / 秒</th><th>间隔 / 秒</th><th>候选</th><th>起手拇指</th><th>备注</th></tr></thead><tbody></tbody></table></aside></section>
+<script>
+const clips=/*DATA*/null,$=s=>document.querySelector(s),v=$('video'),pick=$('#pick'),body=$('tbody'),sec=x=>(x/1000).toFixed(2);
+let rows=[],stopAt=Infinity;
+for(const name of Object.keys(clips))pick.add(new Option(name,name));
+pick.onchange=()=>{
+ rows=clips[pick.value]||[];body.replaceChildren();stopAt=Infinity;
+ v.src='../raw/'+encodeURIComponent(pick.value);v.playbackRate=1;$('#speed').textContent='速度 ×1';
+ $('#count').textContent=rows.length+' 个候选相位';
+ for(const [n,a,b,g,l,t,m] of rows){
+  let tr=body.insertRow();
+  for(const val of [n,sec(a)+'–'+sec(b),g==null?'—':sec(g),l,t,m])tr.insertCell().textContent=val;
+  tr.onclick=()=>{v.currentTime=Math.max(0,a/1000-.25);stopAt=b/1000+.25;v.play()};
+ }
+};
+$('#play').onclick=()=>{stopAt=Infinity;if(v.paused)v.play();else v.pause()};
+$('#reset').onclick=()=>{stopAt=Infinity;v.currentTime=0;v.play()};
+$('#speed').onclick=()=>{v.playbackRate=v.playbackRate===1?.5:1;$('#speed').textContent='速度 ×'+v.playbackRate};
+v.onerror=()=>{$('#clock').textContent='无法读取本地视频。请保留 personal 和 raw 的相对位置。'};
+function tick(){
+ const now=v.currentTime,i=rows.findIndex(r=>now*1000>=r[1]&&now*1000<r[2]);
+ if(now>=stopAt){v.pause();stopAt=Infinity}
+ if(!v.error)$('#clock').textContent=now.toFixed(2)+' 秒　'+(i<0?'未分出动作':'第 '+rows[i][0]+' 段 · '+rows[i][4]);
+ Array.from(body.rows).forEach((r,j)=>r.classList.toggle('active',j===i));
+ requestAnimationFrame(tick);
+}
+if(pick.options.length){pick.onchange();tick()}
+</script></html>

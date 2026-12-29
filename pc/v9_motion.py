@@ -7,18 +7,15 @@ from pc.teacher import IDS
 from pc.v8_flow import (Camera, Receiver, Result, profile, calibration, unpack, FIRST,
                         VERIFY, EXTRA, STOP, CANCEL, REASONS, pack, candidates, change, select, shortlist)
 from pc.v9_direction import OUT, MODEL, Model, describe, image_points, LABELS
-from pc.v9_trajectory import (CIRCLE_TIPS, Sample, Evidence, direction, finger_pose,
-                              four_fingers_down, measure, surface, starting_bias)
+from pc.v9_trajectory import (CIRCLE_TIPS, Sample, Evidence, direction, finger_pose, spread_hand,
+                              active_tips, position_turn,
+                              four_fingers_down, lift_with_area, measure, surface, starting_bias)
 from pc.v9_paths import directional_paths, match_path
 
 
 def downward(start, end):
     return (start['y']<-.75 and end['y']>.6 and end['y']-start['y']>1.5
             and -.2<end['x']<1.15 and end['ratio']<.8 and end['middle']>1)
-
-
-def spread_hand(f):
-    return f['minimum']>.68 and f['spread']>1.45 and f['thumb']>.65
 
 
 def start_hand(f):
@@ -51,6 +48,7 @@ def pose_options(labels, f, e):
 
 class MotionCamera(Camera):
     protocol = 9
+    position_review = False
     is_open = staticmethod(start_hand)
     still_open = staticmethod(spread_hand)
     inside_count = 0
@@ -158,7 +156,7 @@ class MotionCamera(Camera):
         age = ms-self.first
         step = change(f,self.previous)
         self.previous = f
-        if age > self.c['max_verify_ms']:
+        if not self.position_review and age > self.c['max_verify_ms']:
             self.state = 'locked'
             return send(STOP,'conflict' if e.flip and abs(e.post_x)>.45 else 'verify_timeout')
         # Intermediate frames stay local. Only the chosen keyframe transmits
@@ -174,9 +172,11 @@ class MotionCamera(Camera):
         poses = pose_options(candidates(f,self.c),f,e)
         fingers=self.samples[-1].fingers
         motion=e.motion(self.bias,fingers)
+        if not motion and lift_with_area(e,self.samples[0].area,self.samples[-1].area):
+            motion='raised'
         if fingers in CIRCLE_TIPS and e.curved():
             self.preview_direction='cw' if e.sweep>0 else 'ccw'
-            if motion in ('cw','ccw'):
+            if motion in ('cw','ccw') or (self.position_review and position_turn(active_tips(self.samples,fingers),e)):
                 self.state='locked'
                 return send(VERIFY)
             return
@@ -193,15 +193,16 @@ class MotionCamera(Camera):
         previous = self.samples[-min(3,len(self.samples))]
         lateral,vertical = (self.samples[-1].center-previous.center)/f['scale']
         quiet = (abs(lateral)<.08 or lateral*e.dx<0) and abs(vertical)<.15
-        flip_ready = (e.flip and quiet and e.path<2 and age>=min(330,self.c['max_verify_ms']-self.c['expected_period_ms'])
-                      and surface(f) == ('back' if e.flip_sign<0 else 'palm')
-                      and step<.48 and abs(e.post_x)<.55)
+        flip_ready = (e.flip and quiet and age>=min(330,self.c['max_verify_ms']-self.c['expected_period_ms'])
+                      and surface(f) == ('back' if e.flip_sign<0 else 'palm'))
         if 'raised' in poses and (age<180 or abs(e.dx)>.45 or abs(e.dy)<.15 or
                                   (e.path>1 and abs(e.dy)<.25)):
             settled = False
         # A rising palm with folding fingers is also the lead-in to a
         # downstroke. Keep the preview while the two signals disagree.
-        if motion=='raised' and not settled and e.stroke_y>-.55 and e.tip_y>-.80:
+        open_lift=(fingers in ('whole','four') and not e.flip
+                   and self.depart['minimum']>.68)
+        if motion=='raised' and not settled and e.stroke_y>-.55 and e.tip_y>-.80 and not open_lift:
             if f['ratio']<self.depart['ratio'] or (p[11,1]>p[10,1] and p[13,1]>p[12,1]):
                 return
         if motion or settled or flip_ready or (quiet and e.short_left(self.bias)):
@@ -245,6 +246,7 @@ class MotionReceiver(Receiver):
         return unpack(data, calibration(self.c), protocol=9)
 
     def push(self, data, now, completed=None):
+        self.reviewed_pose=''
         result = super().push(data,now,completed)
         if result.status=='armed':
             self.start_ms=self.stamp
@@ -290,6 +292,8 @@ class MotionReceiver(Receiver):
         if not self.contested:
             return None
         self.reviewed=self.contested
+        if kind==VERIFY and self.adaptive_sampling:
+            return self.request_extra(self.contested,scores,now,stamp)
         # The conditional direction network cannot prove a stroke happened.
         # A matching final pose alone cannot reverse a leftward prefix.
         evidence=set(parts)
@@ -320,26 +324,35 @@ class MotionReceiver(Receiver):
         poses=np.stack([self.origin,self.depart,p])
         return poses,poses,[self.start_ms,self.first_ms,stamp]
 
+    def review_pose(self,poses,p,f):
+        return finger_pose(p,f)
+
+    def review_motion(self,kind,motion,down):
+        return motion
+
     def review(self, kind, f, p, now, stamp):
-        if kind==VERIFY and stamp-self.first_ms > self.c['max_verify_ms']+.001:
+        if not self.adaptive_sampling and kind==VERIFY and stamp-self.first_ms > self.c['max_verify_ms']+.001:
             return self.halt('old')
         e = self.evidence
         poses,path_poses,path_ms=self.review_samples(kind,p,stamp)
         x = describe(image_points(poses))
-        fingers=finger_pose(p,f)
+        fingers=self.reviewed_pose=self.review_pose(poses,p,f)
         if self.c['use_templates']:
             self.path_match=match_path(path_poses,path_ms,fingers)
         axis, score = self.axis.decide(x)
+        self.review_axis=axis
         prob = 1-float(self.filter.scores(x)[4])
         down = four_fingers_down(self.origin,p)
         motion = 'lowered' if down else e.motion(self.bias,fingers)
         if not motion and e.short_left(self.bias):
             motion='left'
+        motion=self.review_motion(kind,motion,down)
         # A static surface can never be a decision. Preserve the original pose
         # bank for finger gestures, independently of translation and rotation.
         self.candidates = pose_options(self.candidates,f,e)
         parts=e.components(self.bias)
         scores=self.bank.distances(f) if self.c['use_templates'] else {}
+        self.review_scores=scores
         rules=self.c['gestures']
         matches={l:d for l,d in scores.items() if l in LABELS[:4] and l in rules
                  and rules[l].get('enabled',True) and d<=rules[l].get('radius',1.5)}
@@ -391,7 +404,7 @@ class MotionReceiver(Receiver):
                 result=Result('preview',('lowered',),proposal='lowered',reason='near_template')
             else:
                 result=self.halt('distance' if 'lowered' in scores else 'unseen')
-        elif e.flip and surface(f)==('back' if e.flip_sign<0 else 'palm') and abs(e.post_x)<.55:
+        elif e.flip and surface(f)==('back' if e.flip_sign<0 else 'palm'):
             self.state = 'idle'
             result = Result('preview',(e.flip,),proposal=e.flip,reason='surface_transition')
         else:

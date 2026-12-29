@@ -3,7 +3,7 @@ from pathlib import Path
 from collections import Counter,defaultdict
 import csv,json,sqlite3,os
 import numpy as np
-from pc.whitelist import (ROOT,OUT,CHANNELS,WEIGHT,describe,geometry,distances,match_descriptor,MIN_MARGIN)
+from pc.whitelist import (ROOT,OUT,CHANNELS,WEIGHT,describe,geometry,distances,match_descriptor,MIN_MARGIN,path_radius)
 from pc.review_hands import ranges
 from pc.stream import REVERSE
 
@@ -92,7 +92,7 @@ def fit(pool):
             d=distances([r['path']],paths)[0]
             across=[x for x,k in zip(d,owners) if k!=r['clip']]
             if across:nearest.append(min(across))
-        radius=float(np.clip(np.quantile(nearest,.9)*1.1,.55,1.65)) if nearest else .8
+        radius=path_radius(nearest)
         templates.append(dict(label=label,role=rows[0]['role'],source=refs,paths=paths,
                               radius=round(radius,4),clips=len(owners),members=len(rows)))
     return dict(version='S01-03.v1',channels=CHANNELS,weights=WEIGHT.tolist(),min_margin=MIN_MARGIN,

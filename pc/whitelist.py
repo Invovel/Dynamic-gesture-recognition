@@ -69,6 +69,11 @@ def distances(x,y):
     return np.sqrt(np.mean(np.sum(d*d,axis=-1),axis=-1)*.32+
                    np.sum((d[:,:,-1]-d[:,:,0])**2,axis=-1)*.68)
 
+def path_radius(nearest):
+    """Class envelope from nearest paths belonging to other recordings."""
+    return float(np.clip(np.quantile(nearest,.9)*1.1,.55,1.65)) if nearest else .8
+
+
 def geometry(label,path):
     a=np.array(path);d=a[-1]-a[0]
     if label.startswith(('整掌','双指向')):

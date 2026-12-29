@@ -12,6 +12,8 @@ from pc.whitelist import OUT, describe, load_model
 
 DEST=ROOT/'Database'/'v9'/'whitelist'
 INDEX=DEST/'index.json'
+CALIBRATION=DEST.parent/'calibration'
+ACTIVE=CALIBRATION/'active.json'
 FAMILIES={'two':'双指','three':'双指','four':'整掌','whole':'整掌'}
 DIRECTIONS={'左':'left','右':'right','上':'raised','下':'lowered'}
 
@@ -43,7 +45,20 @@ def references(labels):
                    start_ms=a,end_ms=b,path=d['path'],thumb=d['thumb'])
 
 
+def active_bundle():
+    if ACTIVE.is_file():
+        version=json.loads(ACTIVE.read_text(encoding='utf8'))['version']
+        folder=(CALIBRATION/version).resolve()
+        if folder.parent!=CALIBRATION.resolve():
+            raise ValueError('invalid calibration version')
+        return folder
+    return None
+
+
 def active_bank(c):
+    folder=active_bundle()
+    if folder:
+        return folder/'bank'
     return DEST/'bank' if INDEX.exists() else export(c)
 
 

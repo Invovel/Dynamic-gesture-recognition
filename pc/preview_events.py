@@ -1,6 +1,6 @@
 """Shared event records for live previews and cached replay. Never persist camera images."""
-from pc.v8_flow import features, hints, candidates, STOP, CANCEL, START, VERIFY, EXTRA
-from pc.v9_trajectory import Evidence, surface, shape, finger_pose, gesture_id
+from pc.v8_flow import features, hints, candidates, STOP, CANCEL, START, FIRST, VERIFY, EXTRA
+from pc.v9_trajectory import Evidence, surface, shape, finger_pose, gesture_id, palm_area
 
 PACKETS = ('none','START','FIRST','VERIFY','EXTRA','STOP','CANCEL')
 
@@ -40,9 +40,12 @@ def event_record(frame, ms, side, p, before, camera, receiver, data, result):
     shots=getattr(receiver,'shots',())
     unused=kind==EXTRA and hasattr(receiver,'shots') and not shots
     f = features(p) if p is not None and not unused else None
-    fingers=finger_pose(p,f) if camera.protocol==9 and not unused else ''
+    measured=finger_pose(p,f) if camera.protocol==9 and not unused else ''
+    fingers=(getattr(receiver,'reviewed_pose','') if kind in (VERIFY,EXTRA) and not unused else '') or measured
     reference=getattr(receiver,'path_match',{}) if kind in (VERIFY,EXTRA) and not unused else {}
+    human=getattr(receiver,'manual_match',{})
     evidence = None if unused else getattr(receiver,'evidence',None)
+    sampler=getattr(camera,'sampler',None)
     coverage_cancel=kind==CANCEL and getattr(camera,'visibility_reason','')=='coverage_cancel'
     reason='coverage_cancel' if coverage_cancel else result.reason or result.status
     return dict(frame=frame, ms=round(float(ms),2), session=camera.session,
@@ -50,10 +53,18 @@ def event_record(frame, ms, side, p, before, camera, receiver, data, result):
                 receiver=result.status, stop_reason=reason if kind in (STOP,CANCEL) else '',
                 inside_count=getattr(camera,'inside_count',''),
                 inside_total=len(camera.landmarks) if getattr(camera,'landmarks',None) is not None else '',
-                finger_pose=fingers,gesture_id=gesture_id(fingers,result.decision) if fingers else '',
+                finger_pose=fingers,frame_pose=measured,gesture_id=gesture_id(fingers,result.decision) if fingers else '',
                 path_label=reference.get('label',''),path_ref=reference.get('reference',''),
                 path_distance=reference.get('distance',''),path_support=reference.get('accepted',False),
                 path_reason=reference.get('reason',''),
+                manual_ref=human.get('reference',''),manual_label=human.get('label',''),
+                manual_distance=human.get('distance',''),manual_method=human.get('method',''),
+                manual_margin=human.get('margin',''),manual_radius=human.get('radius',''),
+                manual_support=human.get('accepted',False),
+                path_votes='|'.join(getattr(receiver,'path_votes',())),
+                path_review=getattr(receiver,'path_review',''),
+                arc_reference=getattr(receiver,'arc_reference',''),
+                stage={FIRST:1,VERIFY:2,EXTRA:3}.get(kind,0) if not unused else 0,
                 local_prediction=getattr(camera,'preview_direction',''),
                 side=round(float(side),3), surface=surface(f), shape=shape(f),
                 face=round(float(f['face']),3) if f else '',
@@ -65,6 +76,15 @@ def event_record(frame, ms, side, p, before, camera, receiver, data, result):
                 nearest='' if unused else getattr(receiver,'nearest',''),
                 template_distance=None if unused else getattr(receiver,'template_distance',None),
                 sample_frames=[s.frame for s in shots] or [frame],
+                sample_reason=getattr(camera,'sample_reason','') if kind in (FIRST,VERIFY) else '',
+                sampling_seed=camera.c.get('sampling_seed'),
+                timing_family=sampler.family if sampler else '',
+                timing_phases=sampler.plan.tolist() if sampler and sampler.plan is not None else [],
+                bridged_turn=getattr(receiver,'bridged_turn',False),
+                model_frames=getattr(receiver,'model_frames',[]),
+                turn_frames=getattr(receiver,'turn_frames',[]),
+                sample_areas=[round(float(palm_area(s.pose)),1) for s in shots],
+                sample_poses=[finger_pose(s.pose,features(s.pose)) for s in shots],
                 sample_ms=[s.ms for s in shots] or [round(float(ms),2)],
                 reserve_used=kind==EXTRA and bool(shots),
                 packet_bytes=len(data),
@@ -84,8 +104,12 @@ class Display:
         self.session = 'Session   --'
         self.last = 'Last   --'
         self.detail = 'Preview only   No commands sent'
+        self.review_session=None
 
     def update(self, row, size):
+        # A late release of the same hand must not hide the review on screen.
+        if row['packet'] in ('STOP','CANCEL') and self.review_session==row['session']:
+            return
         tag = f"#{row['session']}  {row['ms']/1000:.2f}s"
         self.tx = f"TX   {tag}  {row['packet']}  {size} B  {row['offered']}"
         self.status = f"B    {row['receiver']}   {row['labels']}   {row['reason'] if row['reason']!=row['receiver'] else ''}"
@@ -118,7 +142,15 @@ class Display:
         if row['axis']:
             self.detail = f"Motion   {row['motion'] or '--'}    axis {row['axis']}"
         if row.get('guard'):
+            if row['packet'] in ('VERIFY','EXTRA') and row['receiver']!='fallback':
+                self.review_session=row['session']
             self.status=f"B   {row['receiver']}   {row['reviewed'] or row['first_labels']}   bank {row['nearest'] or '--'}"
+            if row['packet'] in ('VERIFY','EXTRA'):
+                model=row['axis'].split()[0] if row['axis'] else '--'
+                self.status=(f"B  {row['receiver']}   model {model}   pose {row['nearest'] or '--'}"
+                             f"   path {row.get('path_votes') or '--'}")
+                if row.get('path_review') and not row['decision']:
+                    self.session=f"Session   {tag}   {row['receiver']}   {row['path_review'].replace('_',' ')}"
             payload=row.get('uplink')
             action=f"#{payload['session']} {payload['gesture']}" if payload else '--'
             self.detail=f"Guard {row['guard']}   PC preview {action}   {row['axis']}"

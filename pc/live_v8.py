@@ -46,17 +46,22 @@ def render(frame,p,c,cam,lines,elapsed,side=0):
 
 
 def run(source,headless=False,with_motion=False):
-    c=profile()
     if with_motion:
+        from pc.v9_compare import lane_profile
         from pc.v9_burst import BurstCamera, BurstReceiver, LiveLink
         from pc.v9_whitelist import active_bank
         from pc.v9_input import LeftHand, ShortcutPreview, UplinkPreview
+        c=lane_profile('assist')
         a = BurstCamera(c)
-        b = BurstReceiver(c,Bank(c,active_bank(c)))
+        bank=Bank(c,active_bank(c))
+        bank.prefetch(None)
+        b = BurstReceiver(c,bank)
+        print('V9 assist |',bank.folder,'| human references',len(b.references),flush=True)
         hand = LeftHand(c)
         shortcuts = ShortcutPreview.load()
         guard = UplinkPreview()
     else:
+        c=profile()
         a = Camera(c)
         b = Receiver(c,Bank(c,export(c)))
     version = 'V9' if with_motion else 'V8'
@@ -89,6 +94,7 @@ def run(source,headless=False,with_motion=False):
             result=b.halt('expired')
         row=event_record(i,ms,side,p,before,cam,b,data,result)
         if with_motion:
+            row.update(mode='assist',bank_version=bank.folder.parent.name,reference_count=len(b.references))
             row['hands_detected']=n_hands
             row['guard'],row['uplink']=guard.check(cam.session,kind,result,finish,b.deadline)
             row['shortcut_state'],row['shortcut']=shortcuts.review(cam.session,kind,result) if row['uplink'] else ('unverified','')
@@ -150,7 +156,7 @@ def run(source,headless=False,with_motion=False):
             elif data:
                 record([receive(a,data,count,ms,start,side,p,before,len(found))])
             count+=1
-            if not headless and not (with_motion and a.state=='fallback'):
+            if not headless:
                 local=a.preview_direction if with_motion and a.state=='first' else ''
                 if with_motion and waiting=='confirming':
                     waiting=f'confirming {a.rise}/3'

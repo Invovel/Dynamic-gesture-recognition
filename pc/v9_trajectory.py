@@ -11,6 +11,22 @@ FINGER_NAMES={'two':'两指','three':'三指','four':'四指','whole':'全掌',
 CIRCLE_TIPS={'two':(6,9),'three':(3,6,9)}
 
 
+def spread_hand(f):
+    return f['minimum']>.68 and f['spread']>1.45 and f['thumb']>.65
+
+
+def palm_area(p):
+    """Projected wrist to index/little MCP triangle, in image pixels."""
+    a,b=(p[[4,12],:2]-p[0,:2])*[640,360]
+    return abs(a[0]*b[1]-a[1]*b[0])/2
+
+
+def lift_with_area(e,base,area):
+    """A short rise needs both vertical travel and visible area change."""
+    return (not e.flip and not e.curved() and direction(e.dx,e.dy,.40)=='raised'
+            and -e.dy>=.66*e.path and abs(area-base)>.14*base)
+
+
 def finger_pose(p,f):
     """Label measured extension without changing the existing motion features."""
     if p is None:
@@ -23,12 +39,27 @@ def finger_pose(p,f):
         if np.all(outer>.68):
             return 'whole' if thumb else 'four'
         if np.all(outer<=.68):
+            # A thumb extended alongside the index may be close to its MCP.
+            # Check both thumb bones and which side of the hand the tip is on.
+            proximal,distal=q[2]-q[1],q[3]-q[2]
+            if proximal@distal>0 and (q[3]-q[4])@(q[4]-q[12])>0:
+                thumb=True
             return 'three' if thumb else 'two'
     elif not np.any(outer>.68):
         if index:return 'index'
         if middle:return 'middle'
         if thumb:return 'thumb'
     return 'other'
+
+
+def review_fingers(poses):
+    from pc.v8_flow import features
+    labels=[finger_pose(p,features(p)) for p in poses]
+    # A transient thumb occlusion should not relabel a whole three-frame stroke.
+    for pose in CIRCLE_TIPS:
+        if labels.count(pose)>len(labels)//2:
+            return pose
+    return labels[-1]
 
 
 def gesture_id(pose,decision):
@@ -176,11 +207,14 @@ class Evidence:
         # Motion in screen coordinates is independent of the palm normal.
         if self.curved():
             return ''
+        vertical=direction(self.dx,self.dy,.55)
+        if vertical=='raised' and not self.flip and -self.dy>=.66*self.path:
+            return 'raised'
         return direction(self.dx,self.dy,max(.55,.76*self.path))
 
     def motion(self,bias=0.,fingers=None):
         if (fingers in CIRCLE_TIPS and abs(self.sweep) >= 2.25 and self.arc >= .8 and .2 <= self.radius <= 2
-                and self.jitter <= .09 and self.stable and not self.flip):
+                and self.jitter <= .09 and not self.flip):
             return 'cw' if self.sweep > 0 else 'ccw'
         # Ignore the image displacement caused by turning the hand over itself.
         # A stroke on the new surface can point against the initial approach.
@@ -196,6 +230,9 @@ class Evidence:
         vertical = self.linear()
         if vertical in ('raised','lowered'):
             return vertical
+        if (not self.flip and self.dx<=-.57 and -self.dx>=.66*self.path
+                and direction(self.dx,self.dy,.57)=='left'):
+            return 'left'
         # Use the existing short-turn and full-stroke distances as endpoints.
         # A leftward follow-through is also evidence when a turn lengthens the path.
         left=max(0.,bias)
@@ -220,19 +257,19 @@ class Evidence:
         return ''
 
 
-def measure_arc(track, e):
+def measure_arc(track, e, minimum=7):
     """Fit the moving arc, excluding a stationary lead-in or jump to the perimeter."""
-    if len(track) < 7:
+    if len(track) < minimum:
         return
     step = np.linalg.norm(np.diff(track, axis=0), axis=1)
     moving = np.flatnonzero(step > .015)
-    if len(moving) < 6:
+    if len(moving) < minimum-1:
         return
     first = moving[0]
     if step[first] > 2.8 * np.median(step[moving]):
         first += 1
     q = track[first:moving[-1]+2]
-    if len(q) < 7:
+    if len(q) < minimum:
         return
     # Subtract the centroid for conditioning, and reject nearly straight samples.
     q = q - q.mean(axis=0)
@@ -256,6 +293,67 @@ def measure_arc(track, e):
     e.closure = float(np.linalg.norm(q[0]-q[-1])/radius)
 
 
+def projected_turn(tips,size):
+    """Allow an oblique circle to project to an ellipse. Use real tip positions."""
+    if len(tips)<4:
+        return '',[]
+    tips=np.asarray(tips)/size
+    center=tips.mean(1)
+    span=np.ptp(center,axis=0)
+    if min(span)<.4 or max(span)>4:
+        return '',[]
+    # Equal travel, not equal frame spacing. Check the winding of each
+    # participating fingertip independently, including a three-finger thumb.
+    path=np.cumsum(np.r_[0.,np.linalg.norm(np.diff(center,axis=0),axis=1)])
+    indices=np.argmin(abs(path[:,None]-np.linspace(0,path[-1],4)),axis=0)
+    if np.any(np.diff(indices)<=0):
+        return '',[]
+    vectors=np.diff(tips[indices],axis=0)
+    if np.any((vectors*vectors.mean(axis=1,keepdims=True)).sum(axis=2)<=0):
+        return '',[]
+    a,b=vectors[:-1],vectors[1:]
+    bends=np.arctan2(a[...,0]*b[...,1]-a[...,1]*b[...,0],(a*b).sum(axis=2))
+    sign=np.sign(bends[0,0])
+    if not np.all(bends*sign>0) or np.any(abs(bends.sum(0))<2.25):
+        return '',[]
+    # Reject a narrow out-and-back with a single sharp change of direction.
+    unit=(center-(center.max(0)+center.min(0))/2)/span
+    delta=np.diff(np.unwrap(np.arctan2(unit[:,1],unit[:,0])))
+    if delta.sum()*sign<max(np.pi,.85*abs(delta).sum()):
+        return '',[]
+    return ('cw' if sign>0 else 'ccw'),indices.tolist()
+
+
+def position_turn(tips,e):
+    """Three successive displacements from four existing fingertip positions."""
+    if len(tips)<4 or e.flip or not e.curved() or not .2<=e.radius<=2:
+        return ''
+    idx=np.rint(np.linspace(0,len(tips)-1,4)).astype(int)
+    moves=np.diff(np.asarray(tips)[idx],axis=0)
+    # Every participating fingertip has to travel with the group. A stop,
+    # straight stroke or reversal cannot supply two turns with the same sign.
+    if np.any((moves*moves.mean(axis=1,keepdims=True)).sum(axis=2)<=0):
+        return ''
+    a,b=moves[:-1],moves[1:]
+    turn=a[...,0]*b[...,1]-a[...,1]*b[...,0]
+    if not np.all(turn*e.sweep>0):
+        return ''
+    return 'cw' if e.sweep>0 else 'ccw'
+
+
+def active_tips(samples,pose):
+    """Read the latest uninterrupted set of moving fingertips."""
+    suffix=[]
+    for s in reversed(samples):
+        if s.fingers not in CIRCLE_TIPS:
+            if s.fingers=='other' and suffix and suffix[-1] is not None:
+                suffix.append(None)
+                continue
+            break
+        suffix.append(s.circle_points)
+    return [q[1:] if pose=='two' else q for q in reversed(suffix) if q is not None]
+
+
 @dataclass
 class Sample:
     ms: float
@@ -266,6 +364,8 @@ class Sample:
     span_x: float
     fingers: str
     circle_points: np.ndarray
+    upright_open: bool
+    area: float
 
     @classmethod
     def observe(cls, ms, p, f):
@@ -274,36 +374,32 @@ class Sample:
         tip = q[6] if shape(f) == 'index' else q[9] if shape(f) == 'middle' else (q[6]+q[9])/2
         fingers=finger_pose(p,f)
         return cls(ms, q[14], tip-q[14], math.atan2(axis[1],axis[0]), f, q[4,0]-q[12,0],
-                   fingers,q[list(CIRCLE_TIPS['three'])])
+                   fingers,q[list(CIRCLE_TIPS['three'])],
+                   bool(-axis[1]>abs(axis[0]) and spread_hand(f)),palm_area(p))
 
 
 def finger_arc(samples,size,e):
-    """Measure only the current uninterrupted two- or three-tip trace."""
+    """Fit the moving fingertips independently of the face seen at START."""
     pose=samples[-1].fingers
     if pose not in CIRCLE_TIPS:
         return
-    suffix=[]
-    for s in reversed(samples):
-        if s.fingers not in CIRCLE_TIPS:
-            break
-        suffix.append(s.circle_points)
-    if len(suffix)<7:
-        return
-    tips=np.array(suffix[::-1])/size
     # The thumb can cross the index base during the arc. Keep the index
     # and middle history intact during a two/three-finger transition.
-    if pose=='two':
-        tips=tips[:,1:]
+    if sum(s.fingers=='three' for s in list(samples)[-3:])>=2:
+        pose='three'
+    tips=np.array(active_tips(samples,pose))/size
+    if len(tips)<4:
+        return
     # A circling index next to a stationary middle finger can trace a
     # perfect mean circle. Check the signed turn of each participating tip.
     centroid=tips.mean(axis=1)
     arc=Evidence()
-    measure_arc(centroid,arc)
+    measure_arc(centroid,arc,minimum=4)
     if not arc.sweep:
         return
     for track in tips.transpose(1,0,2):
         individual=Evidence()
-        measure_arc(track,individual)
+        measure_arc(track,individual,minimum=4)
         if individual.sweep*arc.sweep<=0:
             return
     e.sweep,e.radius,e.arc,e.jitter,e.closure=arc.sweep,arc.radius,arc.arc,arc.jitter,arc.closure
@@ -319,11 +415,19 @@ def measure(samples, initial_sign=None):
     # A spread hand may start on either surface or edge-on.
     sign, count, segment = initial_sign or 0, 0, 0
     span=start.span_x
+    eligible=start.upright_open
     for i,s in enumerate(samples):
         face = s.f['face']
         if not sign and abs(face)>.4:
             sign = 1 if face>0 else -1
             span=s.span_x
+        if sign*face>.4 and span*s.span_x>0:
+            # Last clear original surface, not the compulsory START pose.
+            # Edge-on intermediates and the final pose need not be spread.
+            foreshortened=(i and s.fingers=='other' and s.f['thumb']>.65
+                           and s.f['spread']>1.45 and s.area<samples[i-1].area)
+            if not foreshortened:
+                eligible=s.upright_open
         # A front/back turn reverses the lateral knuckle order. A vertical
         # bend can reverse the normal alone and must not count as a flip.
         if sign*face < -.4 and span*s.span_x<0:
@@ -331,7 +435,8 @@ def measure(samples, initial_sign=None):
             if count == 2:
                 sign = -sign
                 span = s.span_x
-                e.flip_sign = sign
+                e.flip_sign = sign if eligible else 0
+                eligible=s.upright_open
                 segment = i-1
                 e.post_x, e.post_y = track[-1]-track[segment]
                 count = 0
@@ -358,11 +463,9 @@ def measure(samples, initial_sign=None):
                     np.linalg.norm(delta) >= .85*length):
                 e.stroke_x, e.stroke_y = delta
             break
-    if e.stable:
-        if end.fingers in CIRCLE_TIPS:
-            finger_arc(samples,size,e)
-        else:
-            # Preserve the old straight-stroke rejection for curved palm paths.
-            # Only eligible fingertip paths can become circle decisions.
-            measure_arc(track,e)
+    if end.fingers in CIRCLE_TIPS:
+        finger_arc(samples,size,e)
+    elif e.stable:
+        # Only fingertip paths can become circle decisions.
+        measure_arc(track,e)
     return e

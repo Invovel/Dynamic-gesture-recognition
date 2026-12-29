@@ -39,10 +39,15 @@ def main():
             if git(sub, "rev-parse", "HEAD") != "4cf5c1f33a87ca78135e031e9166402a183984c8":
                 raise RuntimeError("Unexpected mtofalib driver")
         print(path.name, commit[:12])
-    target = REF / "hand_landmarker.task"
+    target = ROOT / "Models/mediapipe/hand_landmarker.task"
+    target.parent.mkdir(parents=True, exist_ok=True)
     if not target.exists():
-        with urllib.request.urlopen(MODEL, timeout=60) as response:
-            data = response.read()
+        legacy = REF / target.name
+        if legacy.exists():
+            data = legacy.read_bytes()
+        else:
+            with urllib.request.urlopen(MODEL, timeout=60) as response:
+                data = response.read()
         if hashlib.sha256(data).hexdigest() != SHA:
             raise RuntimeError("Unexpected model download")
         with target.open("xb") as file:

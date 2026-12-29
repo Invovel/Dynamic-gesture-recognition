@@ -1,0 +1,66 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>手势特征白名单 · S01–04</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f6;color:#152f39;font:15px/1.65 "Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{max-width:1190px;margin:auto;padding:24px}header{background:#102f3a;color:white}header small{color:#97ded1;letter-spacing:2px}h1{margin:8px 0 12px;font-size:28px}h2{font-size:19px;margin:0 0 8px}
+header p{color:#cde2e5;margin:0}a{color:#096a63}nav{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 18px}button,select,input{font:inherit;background:white;color:inherit;border:1px solid #ccdcdd;border-radius:6px;padding:6px 11px;max-width:100%}
+button,select{cursor:pointer}button:hover,button.on{background:#136960;color:white}article{padding:20px;background:white;border:1px solid #d9e4e4;border-radius:12px;margin-bottom:16px}
+.scroll{overflow:auto;max-height:520px}table{border-collapse:separate;border-spacing:0;width:100%;white-space:nowrap;text-align:left;font-size:14px}
+th{color:#476368;background:#edf4f4;position:sticky;top:0;z-index:1}th,td{padding:9px 12px;border-bottom:1px solid #e2ecec}tr:hover{background:#f3fafa}
+p{margin:6px 0 14px;color:#4b656a}.pass,.hold{font-size:13px;padding:3px 8px;border-radius:5px;background:#ddf6ec;color:#075d4c}.hold{background:#fff1d6;color:#804908}strong{color:#096a63}button.mini{padding:1px 6px;font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}.chips span{padding:6px 12px;background:#224751;border-radius:5px}
+@media(max-width:650px){main,header>div{padding:12px}article{padding:12px}h1{font-size:23px}button{padding:5px 8px}}
+</style>
+<header><div><small>GESTURES &nbsp; / &nbsp; S01 — S04 &nbsp; / &nbsp; 离线版</small><h1>手势分类与预测基准</h1>
+<div class="chips"><span>59 段录像</span><span>657 个动作区间</span><span>29 类动作</span><span>11 类连续动作组</span><span>5 类可辅助匹配</span></div>
+<p>所有区间先归类，再筛选参考轨迹。结果只用于匹配与复核，不执行电脑操作。</p></div></header>
+<main><nav id="nav"></nav><div id="view"></div>
+<p>数据文件　<a href="gestures.sqlite">gestures.sqlite</a>　<a href="allowlist.json">allowlist.json</a>　<a href="all_profiles.csv">all_profiles.csv</a>　<a href="class_profiles.csv">class_profiles.csv</a></p></main>
+<script>
+const D=/*data*/null, el=id=>document.getElementById(id), view=el('view')
+const h=s=>String(s??'—').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const f=x=>x==null?'—':Number(x).toFixed(3), num=(x,k)=>f(x?.[k]?.[1]), band=(x,k)=>x?.[k]?f(x[k][1])+'  ['+f(x[k][0])+', '+f(x[k][2])+']':'—'
+const role=x=>({L:'左手',R:'右手对照',B:'双手'})[x]||x, eng=x=>({mediapipe:'MediaPipe',rtmpose:'RTMPose',yolo:'YOLO'})[x]
+const box=(a,b,c)=>'<article><h2>'+a+'</h2><p>'+b+'</p>'+c+'</article>'
+const table=(head,rows)=>'<div class="scroll"><table><thead><tr>'+head.split('|').map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+(x??'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'
+const options=(items,sel)=>items.map(x=>'<option '+(x==sel?'selected':'')+'>'+h(x)+'</option>').join('')
+const btn=(x,act)=>'<button class="mini" onclick="'+act.name+'(this.textContent)">'+h(x)+'</button>'
+const tag=s=>'<span class="'+(s=='白名单'?'pass':'hold')+'">'+s+'</span>'
+const actions=[...new Set(D.profiles.map(x=>x.action))]
+function all(label='双指向左'){
+ view.innerHTML=box('三模型特征对照　<select id="action">'+options(actions,label)+'</select>','每条轨迹先取中位数，再跨区间汇总。TI、TM、IM 分别为拇食、拇中、食中指尖距离，单位为掌尺度。Δ 表示末值减初值，向右、向下为正。','<div id="desc"></div>')+'<div id="list"></div>'
+ el('action').onchange=()=>all(el('action').value)
+ const rows=D.profiles.filter(x=>x.action==label), w=D.classes.find(x=>x.label==label)
+ el('desc').innerHTML=table('参与方式|测量手|模型|有值 / 全部|含偏差|TI|TM|IM|拇指至食指根',rows.map(x=>[role(x.role),role(x.hand).slice(0,2),eng(x.engine),x.measured+' / '+x.n,x.quality['含偏差']||0,...['TI','TM','IM','thumb_base'].map(k=>num(x.summary,k))]))+
+ '<p>下表给出变化量的中位数。只有一个时刻或同一侧点位重复的区间不计算变化量。</p>'+
+ table('参与方式|测量手|模型|有变化量|Δ 双指 X|Δ 双指 Y|Δ 掌 X|Δ 掌 Y|Δ TI|Δ TM|Δ IM',rows.map(x=>[role(x.role),x.hand,eng(x.engine),x.dynamic_n,...['pair_x','pair_y','palm_x','palm_y','TI','TM','IM'].map(k=>num(x.delta,'delta_'+k))]))+
+ '<p>'+tag(w?.status||'仅归档')+'　'+h(w?.reason|| (w?'仅限目标手别，满足距离及冲突检查后辅助匹配。':'保留完整特征，未纳入本轮轨迹匹配。'))+'</p>'
+ const s=D.actions.filter(x=>x.category==label)
+ el('list').innerHTML=box(label+' · '+s.length+' 个区间','点击编号查看该段各模型的原始统计及前后动作。',table('编号|参与方式|原标签|起止时间（毫秒）|前一动作|后一动作|证据',s.map(x=>[btn(x.source,inspectTrack),role(x.role),x.original,x.start_ms+' – '+x.end_ms,x.prior,x.following,x.evidence])))+'<div id="detail"></div>'
+}
+function inspectTrack(id){
+ let a=D.actions.find(x=>x.source==id)
+ if(!a)return
+ if(!el('action')||el('action').value!=a.category)go(0,a.category)
+ el('detail').innerHTML=box(id+' · '+a.category,h(a.filename)+'　'+a.relation+'　前段间隔 '+h(a.gap_ms)+' ms　'+(a.segment?'连续组 '+a.segment+'　融合提议 '+(a.proposal||'无')+'　逐帧提议 '+(a.mp_proposal||'无'):'留片匹配 '+(a.prediction||a.reason||'未参与')) ,
+ table('模型|手|状态|有效 / 有值|TI 中位 [P10, P90]|TM|IM|Δ TI|Δ TM|Δ IM',D.tracks.filter(x=>x.source==id).map(x=>[eng(x.engine),x.hand,x.status,x.clean+' / '+x.measured,...['TI','TM','IM'].map(k=>band(x.summary,k)),...['TI','TM','IM'].map(k=>f(x.delta?.['delta_'+k]))])))
+ el('detail').scrollIntoView({block:'nearest'})
+}
+function group(){
+ view.innerHTML=box('11 类动作组 · 48 个连续窗口','36 组使用融合轨迹，10 组补用逐帧 MediaPipe，另 2 组只有局部测量。按 18 项特征比较各类中心，距离越小越相似。单例只能作为线索。',table('组别|有轨迹 / 共计|录像数|代表组|TI|TM|IM|最相似组别|距离',D.families.map(x=>{let p=D.peers.find(v=>v.family==x.family);return [x.family,x.profiled+' / '+x.windows,x.clips,x.typical,...['TI','TM','IM'].map(k=>num(x.summary,k)),p?.other,f(p?.distance)]})))+
+ box('连续录像里的重复关系','只列跨至少两段录像出现的相邻组。分母为该组有后继的次数。三段链中，开合 → 拇指 → 翻掌在两段录像中出现。',table('前组|后组|出现 / 有后继|录像数|来源',D.edges.filter(x=>x.clips>=2).map(x=>[x.prior,x.following,x.n+' / '+x.outgoing,x.clips,x.evidence.join('，')])))+
+ box('逐组追溯','同类参照来自另一段录像。边界是原片抽查估计。',table('组编号|组别|描述|拇指|特征来源|同类参照',D.windows.map(x=>[x.segment,x.family,h(x.description),h(x.thumb),x.quality,x.peer||'—'])))
+}
+function lookup(label){go(0,label)}
+function links(){
+ view.innerHTML=box('全库动作关系 · 599 对相邻区间','仅在同一录像内排序，按后段手别分层。28 对有边界重叠，间隔显示为负。反向可能是回位，长间隔也不代表连续命令。','<select id="filter">'+options(['全部动作',...actions])+'</select><div id="chains"></div>')
+ const render=()=>{let label=el('filter').value;el('chains').innerHTML=table('后段手别|前项|后项|次数|录像数|重叠|间隔范围（毫秒）',D.links.filter(x=>label=='全部动作'||[x.prior,x.following].includes(label)).map(x=>[role(x.role),btn(x.prior,lookup),btn(x.following,lookup),x.n,x.clips,x.overlaps,x.min_gap+' 至 '+x.max_gap]))}
+ el('filter').onchange=render;render()
+}
+function bench(){
+ view.innerHTML=box('留整段录像验证 · 145 条参考轨迹','每次排除一整段录像，重建模板和距离上限。命中按候选标签计算，未命中包括拒识。预测数包含其他类被匹配到本类的情况。',table('动作|状态|命中 / 参考|预测数|录像数|距离上限|限制',D.classes.map(x=>[btn(x.label,lookup),tag(x.status),x.matched+' / '+x.samples,x.predicted,x.clips,x.radius,x.reason||'通过当前筛选'])))+
+ box('拇指状态与三指联动','拇指外展、贴掌由起始点几何估计，不能证明是否被遮挡。下列为参考轨迹的中位数。',table('动作|起始拇指|轨迹数|录像数|拇指至食指根|Δ TI|Δ TM|Δ IM',D.variants.map(x=>[btn(x.label,lookup),x.thumb,x.n,x.clips,...['start_thumb_base','delta_TI','delta_TM','delta_IM'].map(k=>num(x.summary,k))])))+
+ box('连续回放 · 262 个短相位','15 个获得融合与逐帧两条路径共同支持。两条路径共享 MediaPipe，不能当成独立投票。没有用户意图真值，不能据此计算准确率。',table('编号|分组|原候选|融合提议|逐帧提议|结论',D.actions.filter(x=>x.segment).map(x=>[btn(x.source,inspectTrack),x.segment,x.category,x.proposal||'—',x.mp_proposal||'—',x.joint])))
+}
+function go(i,arg){el('nav').innerHTML=['29 类特征','连续动作组','前后关系','白名单与回放'].map((x,j)=>'<button class="'+(i==j?'on':'')+'" onclick="go('+j+')">'+x+'</button>').join('');[all,group,links,bench][i](arg);window.scrollTo(0,0)}
+go(0)
+</script></html>

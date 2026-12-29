@@ -91,11 +91,16 @@ class TestLeftHand(unittest.TestCase):
         self.assertIsNone(lane.push(4,132,[down]))
         self.assertEqual(lane.predicted,'lowered')
         self.assertEqual(lane.rx.predicted,'')
-        loss=lane.push(5,165,[])
-        self.assertEqual(loss['local_prediction'],'lowered')
+        self.assertIsNone(lane.push(5,165,[]))
+        self.assertEqual(lane.cam.visibility_reason,'tracking_pause')
         self.assertEqual(lane.predicted,'lowered')
         self.assertEqual(lane.count,0)
-        for i in range(6,9):
+        for i in range(6,21):
+            self.assertIsNone(lane.push(i,33*i,[]))
+        loss=lane.push(21,693,[])
+        self.assertEqual(loss['local_prediction'],'lowered')
+        self.assertEqual(loss['reason'],'missing_landmarks')
+        for i in range(22,25):
             lane.push(i,33*i,[observation()])
         self.assertEqual(lane.predicted,'')
         self.assertEqual(lane.cam.session,2)
@@ -137,6 +142,71 @@ class TestLeftHand(unittest.TestCase):
 
 
 class TestBurstReserve(unittest.TestCase):
+    def test_even_model_agreement_cannot_skip_a_two_way_review(self):
+        from pc.v9_burst import BurstReceiver
+        from pc.v9_trajectory import Evidence
+        from unittest.mock import patch
+        with patch('pc.v9_motion.Model'):
+            rx=BurstReceiver(dict(profile(),use_templates=False),None)
+        rx.reviewed_pose='three'
+        rx.evidence=Evidence(dx=-.4,dy=-.7)
+        rx.reviewed=('raised',)
+        rx.candidates=['raised']
+        rx.nearest='raised'
+        result=rx.resolve_directions(VERIFY,'raised',{'raised':.1},'raised',('left','raised'),False,132,120)
+        self.assertEqual(result.status,'fallback')
+        self.assertEqual(set(result.labels),{'left','raised'})
+        self.assertFalse(result.decision)
+        self.assertEqual(rx.state,'ambiguous')
+
+    def test_preparation_does_not_spend_action_budget(self):
+        from pc.v9_burst import BurstCamera
+        cam=BurstCamera(profile())
+        hand=LeftHand(cam.c)
+        kinds=[]
+        for i in range(80):
+            data=hand.push(cam,[observation()],i,i*33)[-1]
+            if data:
+                kinds.append(data[1])
+        self.assertEqual(kinds,[START])
+        for i in range(80,100):
+            data=hand.push(cam,[observation(.30)],i,i*33)[-1]
+            if data:
+                kinds.append(data[1])
+        self.assertEqual(kinds,[START,FIRST,VERIFY,EXTRA])
+
+    def test_contested_uses_only_a_changed_pose_or_times_out(self):
+        from pc.v9_burst import BurstCamera
+        for recover in (True,False):
+            cam=BurstCamera(profile())
+            hand=LeftHand(cam.c)
+            for i in range(20):
+                data=hand.push(cam,[observation(.4 if i<3 else .30)],i,i*33)[-1]
+                if data and data[1]==VERIFY:
+                    cam.request(True)
+                    break
+            self.assertTrue(cam.awaiting_evidence)
+            for t in range(1,20):
+                data=hand.push(cam,[observation(.23 if recover and t>=5 else .30)],i+t,(i+t)*33)[-1]
+                if data:
+                    break
+            self.assertGreaterEqual(t,5)
+            self.assertEqual(data[1],EXTRA if recover else STOP)
+
+    def test_tracking_pause_resumes_but_known_coverage_cancels(self):
+        from pc.v9_burst import BurstCamera
+        cam=BurstCamera(profile())
+        hand=LeftHand(cam.c)
+        for i in range(3):
+            hand.push(cam,[observation()],i,i*33)
+        for i in range(3,7):
+            self.assertIsNone(hand.push(cam,[],i,i*33)[-1])
+        hand.push(cam,[observation(.30)],7,231)
+        self.assertEqual((cam.session,cam.state),(1,'first'))
+        h=observation()
+        h.image[list(IDS)[:5],0]=.1
+        self.assertEqual(hand.push(cam,[h],8,264)[-1][1],CANCEL)
+
     def test_next_observation_without_ack(self):
         from pc.v9_burst import BurstCamera, read_three
         for delay in (12,37,65):

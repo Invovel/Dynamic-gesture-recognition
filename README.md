@@ -4,12 +4,28 @@
 
 ![14 landmarks and palm center](docs/gesture.svg)
 
+## V9 early review
+
+Use [Live-V9-Early.cmd](Live-V9-Early.cmd) for the single-stream preview, [Live-V9-Turn.cmd](Live-V9-Turn.cmd) for the same rotation model with baseline scheduling, or [Compare-V9-Turn.cmd](Compare-V9-Turn.cmd) for four-way comparisons. Clockwise follows the operator's preview from top to right, bottom and left. Press 5 or 6 to label a trial, Space to score it and Esc to exit. The launchers record local points and send no keyboard or mouse input.
+
+The prefix classifier estimates intent from the observed trajectory. A tentative match can bring forward the second triplet. The receiver still verifies it, and unresolved cases retain the normal sampling path. The original four-way network, the two triplets, the conditional reserve and the final guard remain in place.
+
+In one local replay, 18 matched outputs took a median 846 ms to 571 ms from first measurable motion, or 897 ms to 661 ms from the earlier onset signal. This is a point replay with recorded detector costs. Live timing and accuracy still need independent trials.
+
+See the [training and evaluation report in Chinese](docs/V9-training.md) for the procedure, timing definitions, regressions and required local assets. Private calibration data, recordings and weights are excluded from this repository.
+
+## Dataset and earlier prototypes
+
 **v1 · 14+1 · 1.0–1.5 seconds per gesture**
 The local selection contains **592 SHREC sequences** across 14 classes, with 441 training and 151 test clips. Durations are estimated from the source rate. For recordings, use motion onset and end timestamps regardless of frame rate. [Selection rules and sources](docs/datasets.md) · [Counts by class](docs/v1-counts.csv)
 
 The PC prototype replays public skeleton sequences, compares sampling strategies, generates candidate hand landmarks and checks video files. There is no complete flashable firmware yet. Camera and depth synchronization, on-device inference speed and robot latency still need hardware tests.
 
-## Record the first session
+## Personal recording
+
+Run Record-All.cmd for free left-hand gestures with the right hand on the mouse. Press 2 for a two-hand spread or 3 for simultaneous fists. Each take waits for confirmation. Offline segmentation leaves commands unassigned. See [recording instructions](docs/webcam.md).
+
+## Legacy camera comparison (optional)
 
 Use a phone or a fixed camera. **Record one file per gesture and perform three repetitions per positive clip.** Start with six clips covering left, right, clockwise circle, pinch, cancelled swipe and empty background. Check framing before finishing the [18-clip checklist](docs/shot-list.csv). A full session takes 3–4.5 minutes of footage across 12 gestures and six negative scenarios.
 

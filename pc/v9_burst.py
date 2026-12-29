@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from copy import copy
 from dataclasses import dataclass
+from time import perf_counter
 
 import numpy as np
 
@@ -23,19 +24,36 @@ class LiveLink:
         self.receive=receive
         self.worker=ThreadPoolExecutor(max_workers=1)
         self.pending=[]
+        self.verify_sent=None
+
+    def enqueue(self,camera,data,*args):
+        if not data:
+            return
+        # Snapshot frame fields used by the logger. Only bytes cross to B.
+        snapshot=copy(camera)
+        sent=perf_counter()
+        gap=None
+        if data[1]==EXTRA and self.verify_sent is not None:
+            gap=round((sent-self.verify_sent)*1000,2)
+        self.verify_sent=sent if data[1]==VERIFY else None
+        job=self.worker.submit(self.receive,snapshot,data,*args)
+        self.pending.append((job,gap))
 
     def send(self,camera,data,*args):
-        if data:
-            # Snapshot frame fields used by the logger. Only bytes cross to B.
-            self.pending.append(self.worker.submit(self.receive,copy(camera),data,*args))
-            if data[1]==VERIFY:
-                return []
-        # By this point EXTRA (or STOP/CANCEL) is already in the same FIFO.
+        self.enqueue(camera,data,*args)
+        if camera.state=='fallback':
+            return []
         return self.drain()
 
     def drain(self):
         pending,self.pending=self.pending,[]
-        return [job.result() for job in pending]
+        rows=[]
+        for job,gap in pending:
+            row=job.result()
+            if gap is not None:
+                row['reserve_send_gap_ms']=gap
+            rows.append(row)
+        return rows
 
     def close(self):
         self.worker.shutdown()

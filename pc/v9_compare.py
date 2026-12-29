@@ -73,7 +73,7 @@ class Lane:
         self.waiting=''
         self.link=LiveLink(self.receive) if live else None
 
-    def push(self,i,ms,hands,started=None):
+    def push(self,i,ms,hands,started=None,*,defer=False):
         a=self.cam
         before=a.state
         p,side,missing,data=self.selector.push(a,hands,i,ms)
@@ -82,7 +82,8 @@ class Lane:
         if a.state=='first':
             self.predicted=a.preview_direction
         if self.link:
-            return self.link.send(a,data,i,ms,side,p,before,started)
+            send=self.link.enqueue if defer else self.link.send
+            return send(a,data,i,ms,side,p,before,started)
         if data:
             return self.receive(a,data,i,ms,side,p,before,started)
 
@@ -124,6 +125,17 @@ class Lane:
                 row['distance']=round(self.bank.distances(features(p))[r.decision],3)
             self.last=row
         return row
+
+
+def push_live(lanes,i,ms,hands,started):
+    """Queue all streams before waiting for any receiver, assisted lane first."""
+    for lane in reversed(lanes):
+        lane.push(i,ms,hands,started,defer=True)
+    # Baselines can enter VERIFY on a different frame from the assisted lane.
+    # Keep capture free until every outstanding reserve has been queued.
+    if any(lane.cam.state=='fallback' for lane in lanes):
+        return None
+    return [lane.link.drain() for lane in lanes]
 
 
 def replay(path,folder,modes):

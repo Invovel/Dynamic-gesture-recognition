@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw, ImageFont
 from pc.teacher import CHAINS
 from pc.preview_events import draw_v9_points
 from pc.v8_position import CameraSide
-from pc.v9_compare import OUT, Lane, MODES, profile
+from pc.v9_compare import OUT, Lane, MODES, profile, push_live
 from pc.v9_whitelist import active_bank
 from pc.v9_trajectory import surface, finger_pose, FINGER_NAMES
 from pc.v8_flow import features
@@ -228,16 +228,19 @@ def run(camera=0,clip=None):
                 frame=cv.resize(frame,(640,360),interpolation=cv.INTER_AREA)
                 hands=model.read(cv.cvtColor(frame,cv.COLOR_BGR2RGB),ms)
                 previous=lanes[-1].predicted
-                # Process the assisted lane before the comparison baselines.
-                results=[lane.push(i,ms,hands,t) for lane in reversed(lanes)][::-1]
+                results=push_live(lanes,i,ms,hands,t)
+                if results is None:
+                    # Return straight to capture. Logging and the window event
+                    # pump can both block long enough to delay the next frame.
+                    i+=1
+                    continue
                 for j,rows in enumerate(results):
                     for row in rows:
                         emit(row)
                         if score.target and row['decision']:
                             score.answers[j].append(row['decision'])
                 cost=(perf_counter()-t)*1000
-                pending=any(lane.cam.state=='fallback' for lane in lanes)
-                if not pending and (i%3==0 or any(results) or lanes[-1].predicted!=previous or lanes[-1].waiting=='confirming'):
+                if i%3==0 or any(results) or lanes[-1].predicted!=previous or lanes[-1].waiting=='confirming':
                     cv.imshow(TITLE,panel(frame,lanes,score,ms,cost,'录像回放' if clip else '实时对照'))
                 if i==0 or i%120==0:
                     emit(dict(packet='LIVE',frame=i,ms=ms,counts=[lane.count for lane in lanes]))

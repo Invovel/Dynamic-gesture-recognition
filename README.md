@@ -1,39 +1,60 @@
-# Gestures · 动态手势识别
+# Dynamic Gesture Recognition
 
-[English](current/README.md) · [当前版本](current/README.zh-CN.md) · [项目交接](docs/HANDOFF.md) · [版本历史](history/README.md)
+**English** · [简体中文](README.zh-CN.md)
 
-通过手部关键点识别左手移动、画圈等动态手势。**`main` 是唯一维护分支，所有运行代码都在 [current/](current/)**。V9 Early 提供摄像头预览，Full 用于训练和离线评估，ESP32 目录保留端侧原型。预览默认记录本地点位，不发送键鼠指令。
+[Quick start](#quick-start) · [Camera preview](#camera-preview) · [Results](#results) · [Hardware](#hardware) · [Project guide](#project-guide)
 
-| 目标 | 入口 | 需要准备 |
+Recognize left-hand swipes and clockwise or counterclockwise circles from a sequence of hand landmarks. **V9 Early** uses the motion observed so far to decide when to request a second sample. A receiver checks the candidate before it appears in the preview.
+
+All active code lives in [current/](current/) on `main`. You can run the offline tests without a camera, a board or personal recordings.
+
+| What you want to do | Where to start | What you need |
 |---|---|---|
-| 先跑离线测试 | [测试目录](current/tests/) | Python 依赖即可，见下方命令 |
-| 使用 V9 Early 预览 | [Live.cmd](current/Live.cmd) · [其他 V9 入口](current/full/v9/README.md) | 摄像头、手部模型、V9 权重及个人标定库 |
-| 盘点本机录制 | [Analyze-Local.cmd](current/full/Analyze-Local.cmd) | 已结束的 V9 场次。仅生成分析报告 |
-| 训练或回放 Full | [训练说明](current/full/README.md) · [SHREC 结果](current/full/results.md) | 公开骨架或独立标注的个人场次。个人预览另需可信的个人模型 |
-| 查看 XIAO 与 StackChan | [ESP32 工程](current/esp32/README.md) | ESP-IDF 与本地模型头文件。两板端到端验收待完成 |
+| Run offline tests | [Quick start](#quick-start) | Python and the listed dependencies |
+| Preview gestures on a PC | [V9 Early](current/full/v9/README.md) · [Live.cmd](current/Live.cmd) | Webcam, hand model, V9 weights and personal calibration |
+| Inspect existing sessions | [Analyze-Local.cmd](current/full/Analyze-Local.cmd) | Completed V9 recordings. The script writes reports and leaves training to a separate command |
+| Train or replay Full | [Full guide](current/full/README.md) · [Example labels](current/full/manifest.example.csv) | Public SHREC skeletons or manually labelled personal sessions |
+| Explore the embedded prototypes | [ESP32 guide](current/esp32/README.md) | ESP-IDF and the local components required by each project |
 
-## 新克隆后的第一次测试
+## Quick start
 
-从仓库根目录运行。以下命令适用于 Windows PowerShell 和 Python 3.14，不使用摄像头、串口或个人权重。
+From the repository root, run these commands in **Windows PowerShell with Python 3.14**. They create an isolated environment and run the [test suite](current/tests/).
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r current/pc/requirements.txt -r current/full/requirements.txt
-Set-Location current
+Push-Location current
 ..\.venv\Scripts\python.exe -B -X utf8 -m unittest discover -s tests
+Pop-Location
 ```
 
-2026-12-30 在已安装依赖的隔离源码副本上，180 项中 123 项通过，57 项因缺少本地模型或录制而跳过。配置完整资源的本机通过全部 180 项。详见[验证范围](docs/HANDOFF.md)。
+In the 2026-12-30 check, a source-only copy with dependencies installed passed **123 tests** and skipped **57** that require local assets. All **180** passed in the configured workspace. [Check.cmd](current/Check.cmd) also verifies three local model files, so use it only after setting up those assets.
 
-## 使用本地资源
+## Camera preview
 
-GitHub 只提供源码、文档、测试和配置示例。`Models/` 仅含[来源说明](Models/README.md)与[校验清单](Models/manifest.json)。原片、数据库、个人标注、模型权重、参考数据与构建产物均由本机管理。首次运行测试无需下载它们。
+1. Follow the [Windows setup guide](current/README.md) to connect local resources and prepare the preview environment.
+2. Run `.\current\Live.cmd` from the repository root. Hold your **left palm open** for three consecutive frames, with at least 10 of 14 landmarks in view.
+3. Draw a circle as you see it in the preview. Clockwise goes from the top to the right, then down and left. Press **Esc** to exit.
 
-已有资源的 Windows 工作区可以从仓库根目录运行以下命令。先将真实资源放在根目录，使用 PowerShell 7 创建目录联接。脚本会检查现有路径，联接内的写入会直接修改真实目录。
+The preview saves landmark data locally by default and sends no keyboard or mouse commands. [Compare the baseline and early schedules](current/full/v9/README.md) using the same rotation model.
 
-```powershell
-New-Item -ItemType Directory -Force -Path Database,References,build | Out-Null
-.\current\tools\link-local.ps1
-```
+## Results
 
-[Check.cmd](current/Check.cmd) 会先验证三个手部模型，仅适用于已备齐模型的工作区。Windows 预览脚本使用 `build/teacher/Scripts/python.exe`，配置方法见[交接文件](docs/HANDOFF.md)。[历史索引](history/README.md) 和 [迁移清单](history/migration.csv) 可用于查找旧版路径。
+| Experiment | Observation | Scope |
+|---|---|---|
+| [V9 Early replay](history/v9/V9-training.md) | Median time from first measurable motion to review fell from **846 to 571 ms** | 18 matched outputs from one recorded session in worker mode. Live latency and accuracy still need independent trials |
+| [Full on SHREC 2017](current/full/results.md) | Adaptive decisions were correct on **743/840** clips with 22 joints and **712/840** with 14 landmarks plus a palm center | Pre-segmented skeletons evaluated on a PC. The same test split was reused during development |
+
+The public classifier and the personal preview use different labels. [Full preview](current/full/Live-Full.cmd) requires a trusted personal model trained on independently labelled sessions. The repository does not include that model.
+
+## Hardware
+
+The [XIAO camera prototype](current/esp32/camera_bench/) sends 14 landmarks and a derived palm center over USB to a PC. The [StackChan receiver](current/esp32/stackchan/) provides separate review logic. The split firmware compiled locally. Tracking reliability, two-board latency and power consumption still need hardware validation.
+
+## Project guide
+
+- **Run and develop** · [Launchers and local setup](current/README.md) · [PC code](current/pc/) · [Tools](current/tools/)
+- **Data and models** · [Recording guide](current/docs/webcam.md) · [Recording checklist](current/docs/shot-list.csv) · [Dataset formats](current/docs/datasets.md) · [Sampling study](current/docs/sampling-study.md) · [Model sources](Models/README.md) · [Checksums](Models/manifest.json)
+- **Track changes** · [Handoff](docs/HANDOFF.md) · [Version history](history/README.md) · [Old and new paths](history/migration.csv)
+
+Recordings, personal labels, databases, weights and builds stay local. Most detailed experiment reports are in Chinese.

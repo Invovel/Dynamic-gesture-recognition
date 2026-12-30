@@ -1,0 +1,7 @@
+if(SPLIT_ONLY)
+    set(benchmark_source "split.cpp")
+else()
+    set(benchmark_source "main.cpp")
+endif()
+idf_component_register(SRCS "${benchmark_source}" INCLUDE_DIRS "../.." "../../../Database/edge_v1/include" "../../../Database/edge_v4" "../../../build" PRIV_REQUIRES esp_timer esp32-camera espressif__esp_jpeg esp_driver_usb_serial_jtag)
+target_compile_options(${COMPONENT_LIB} PRIVATE -O3)

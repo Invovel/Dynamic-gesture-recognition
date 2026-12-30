@@ -8,7 +8,7 @@
 |rtmpose|[OpenMMLab RTMPose-m Hand5](https://mmpose.readthedocs.io/en/latest/model_zoo/hand_2d_keypoint.html#hand5-dataset)|需要先定位手部区域，仿射至 256×256。记录变换以便将 21 个点映射回原图。|
 |yolo|[vbalab YOLO26s-Pose Hands](https://github.com/vbalab/YOLO26s-pose-hands)|社区手部微调权重，检查点记录 Ultralytics 8.4.12 和 21×3。第三项为关键点置信度，不能与 MediaPipe 的 z 坐标比较。|
 
-在工程根目录运行 `python -m pc.model_paths` 可校验全部权重并打印绝对路径。Python 3.11 及以上可直接取单个路径。
+在 `current` 目录运行 `python -m pc.model_paths` 可校验全部权重并打印绝对路径。Python 3.11 及以上可直接取单个路径。
 
 ~~~python
 from pc.model_paths import model_path

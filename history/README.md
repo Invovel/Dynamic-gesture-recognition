@@ -1,6 +1,6 @@
 # 版本归档 · Version archive
 
-[返回首页](../current/README.zh-CN.md) · [Full](../current/full/) · [ESP32](../current/esp32/)
+[返回首页](../current/README.zh-CN.md) · [Full](../current/full/README.zh-CN.md) · [ESP32](../current/esp32/README.zh-CN.md)
 
 [当前交接](../docs/HANDOFF.md) · [逐文件去重、迁移与原始哈希](migration.csv)
 
@@ -8,7 +8,7 @@
 
 | 阶段 | 用途 | 资料与入口 |
 |---|---|---|
-| [Full 88b2ae4](https://github.com/Invovel/Dynamic-gesture-recognition/commit/88b2ae4f509edcc7187a85f5cd372311ade2cdf7) | 第二轮分类、校准和本地点位分析 | [实验结果](../current/full/results.md) · [训练与回放](../current/full/README.md) |
+| [Full 88b2ae4](https://github.com/Invovel/Dynamic-gesture-recognition/commit/88b2ae4f509edcc7187a85f5cd372311ade2cdf7) | 第二轮分类、校准和本地点位分析 | [实验结果](../current/full/results.md) · [训练与回放](../current/full/README.zh-CN.md) |
 | [75c2a9b](https://github.com/Invovel/Dynamic-gesture-recognition/commit/75c2a9bbb4323948e388ed191d53ade9fd08dbb2) | 从 main 分出 Full 与 ESP32 原型 | 早期入口已归入本目录，共用实现见 [current](../current/) |
 | Main 本地实验 | XIAO 180° 非镜像、USB 分体 | [现场数字记录](v9/field-notes.md) · [分体工程](../current/esp32/camera_bench/) |
 | [V9 c179fdf](https://github.com/Invovel/Dynamic-gesture-recognition/commit/c179fdf4cb1804d9dd66dbfb27e768dccb7c4b6e) | 当前摄像头对照基线 | [启动与训练](../current/full/v9/) · [迭代记录](v9/field-notes.md) |
@@ -20,7 +20,7 @@
 ## 原入口在哪儿
 
 - 根目录的 V9 启动脚本移至 [full/v9](../current/full/v9/)，V7 和 V8 移至 [legacy](legacy/)。V7 保留原作者的本地 Python 路径，其他机器需要调整。
-- 录制脚本集中在 [tools/record](../current/tools/record/)，相机探针在 [esp32](../current/esp32/)。
+- 录制脚本集中在 [tools/record](../current/tools/record/)，相机探针在 [esp32](../current/esp32/README.zh-CN.md)。
 - 公共 Python 实现仍在 [pc](../current/pc/)，保留原来的模块导入和数据路径。命令行示例从 `current` 目录运行。旧快捷方式需更新目标路径。
 
 ## V9 证据索引

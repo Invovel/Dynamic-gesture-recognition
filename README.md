@@ -14,7 +14,7 @@ All active code lives in [current/](current/) on `main`. You can run the offline
 | Preview gestures on a PC | [V9 Early](current/full/v9/README.md) · [Live.cmd](current/Live.cmd) | Webcam, hand model, V9 weights and personal calibration |
 | Inspect existing sessions | [Analyze-Local.cmd](current/full/Analyze-Local.cmd) | Completed V9 recordings. The script writes reports and leaves training to a separate command |
 | Train or replay Full | [Full guide](current/full/README.md) · [Example labels](current/full/manifest.example.csv) | Public SHREC skeletons or manually labelled personal sessions |
-| Explore the embedded prototypes | [ESP32 guide](current/esp32/README.md) | ESP-IDF and the local components required by each project |
+| Explore the ESP32 edition | [ESP32 guide](current/esp32/README.md) | ESP-IDF and the local components required by each project |
 
 ## Quick start
 
@@ -49,7 +49,7 @@ The public classifier and the personal preview use different labels. [Full previ
 
 ## Hardware
 
-The [XIAO camera prototype](current/esp32/camera_bench/) sends 14 landmarks and a derived palm center over USB to a PC. The [StackChan receiver](current/esp32/stackchan/) provides separate review logic. The split firmware compiled locally. Tracking reliability, two-board latency and power consumption still need hardware validation.
+The [ESP32 camera prototype](current/esp32/camera_bench/) sends 14 landmarks and a derived palm center over USB to a PC. XIAO ESP32-S3 Sense is a suggested camera board. StackChan is an optional [receiver example](current/esp32/stackchan/). The PC preview works without it. The split firmware compiled locally. Tracking reliability, two-board latency and power consumption still need hardware validation.
 
 ## Project guide
 

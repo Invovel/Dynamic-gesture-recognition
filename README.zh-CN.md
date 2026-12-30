@@ -13,8 +13,8 @@
 | 运行离线测试 | [快速开始](#快速开始) | Python 和依赖包 |
 | 在电脑上预览手势 | [V9 Early](current/full/v9/README.md) · [Live.cmd](current/Live.cmd) | 摄像头、手部模型、V9 权重和个人标定库 |
 | 盘点已有录制 | [Analyze-Local.cmd](current/full/Analyze-Local.cmd) | 已结束的 V9 场次。脚本只生成报告，训练需单独启动 |
-| 训练或回放 Full | [Full 指南](current/full/README.md) · [标注示例](current/full/manifest.example.csv) | 公开 SHREC 骨架或人工标注的个人场次 |
-| 查看嵌入式原型 | [ESP32 指南](current/esp32/README.md) | ESP-IDF 及各工程所需的本地组件 |
+| 训练或回放 Full 版 | [Full 指南](current/full/README.zh-CN.md) · [标注示例](current/full/manifest.example.csv) | 公开 SHREC 骨架或人工标注的个人场次 |
+| 了解 ESP32 版 | [ESP32 指南](current/esp32/README.zh-CN.md) | ESP-IDF 及各工程所需的本地组件 |
 
 ## 快速开始
 
@@ -49,7 +49,7 @@ Pop-Location
 
 ## 硬件进度
 
-[XIAO 相机原型](current/esp32/camera_bench/) 通过 USB 向电脑发送 14 个关键点和派生掌心。[StackChan 接收端](current/esp32/stackchan/) 提供独立的复核逻辑。分体固件已在本机编译通过，跟踪稳定性、两板端到端时延和功耗仍需实机验证。
+[ESP32 相机原型](current/esp32/camera_bench/) 通过 USB 向电脑发送 14 个关键点和派生掌心。采集端建议使用 XIAO ESP32-S3 Sense，嵌入式[接收端](current/esp32/stackchan/)可参考 StackChan。电脑预览无需 StackChan。分体固件已在本机编译通过，跟踪稳定性、两板端到端时延和功耗仍需实机验证。
 
 ## 项目导航
 

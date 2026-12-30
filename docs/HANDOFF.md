@@ -2,7 +2,7 @@
 
 2026-12-30 · [main](https://github.com/Invovel/Dynamic-gesture-recognition/tree/main) · [代码与入口](../current/) · [版本历史](../history/README.md) · [迁移清单](../history/migration.csv)
 
-**只在 `main` 的 `current/` 维护实现。** 默认可用的个人预览是 [V9 Early](../current/Live.cmd)。Full 已包含分类、校准、训练和回放代码，个人模型仍缺人工划分表与独立场次。XIAO 分体实验已通过本地编译，尚未完成 XIAO 与 StackChan 两板联调。
+**只在 `main` 的 `current/` 维护实现。** 默认可用的个人预览是 [V9 Early](../current/Live.cmd)。Full 已包含分类、校准、训练和回放代码，个人模型仍缺人工划分表与独立场次。ESP32 版分体实验已通过本地编译，尚未完成两板联调。XIAO 和 StackChan 是建议设备，电脑预览无需 StackChan。
 
 ## 版本与文件去向
 
@@ -40,7 +40,7 @@ Set-Location current
 | 本机完整检查 | [Check.cmd](../current/Check.cmd) 校验三个手部模型并运行单元测试。仅有源码时使用首页的 unittest 命令 |
 | V9 | [Live.cmd](../current/Live.cmd) 调用 `full/v9/Live-V9-Early.cmd`，同方向基线为 `Live-V9-Turn.cmd`。左手摊掌连续三帧，每帧至少 10/14 点在框内。上→右→下为顺时针。默认只保存本地点位，Esc 退出 |
 | Full 分析 | [Analyze-Local.cmd](../current/full/Analyze-Local.cmd) 读取已结束场次，刷新 `build/full/local/inventory.json` 和 `candidates.csv`，有标注表也不自动训练。候选表包含本地路径 |
-| 个人 Full | [训练与回放](../current/full/README.md) 要求人工确认 `Database/full/labels.csv`，按整场隔离 train、calibration、test。`Live-Full.cmd` 默认读取 `build/full/personal/model.joblib`，只加载自己生成的可信文件 |
+| 个人 Full | [训练与回放](../current/full/README.zh-CN.md) 要求人工确认 `Database/full/labels.csv`，按整场隔离 train、calibration、test。`Live-Full.cmd` 默认读取 `build/full/personal/model.joblib`，只加载自己生成的可信文件 |
 | XIAO | [分体预览](../current/esp32/Live-XIAO-14.cmd) 要求匹配的 180° 非镜像固件，默认 COM4，曝光 −1，背景补选关闭。只记录数字。`Read-XIAO-Probe.cmd` 用于另一种探针固件。串口工具另需 pyserial 与对应的本机 ESP-IDF 环境 |
 
 共享代码在 [pc](../current/pc/)、[tests](../current/tests/) 和 [tools](../current/tools/)。[ESP32 帧](../current/esp32/frame.hpp) 为 84 字节二维 14＋1 点，分体 USB 另有诊断头和方向标志。[PC V9 队列](../current/pc/v9_burst.py) 使用 [24 字节控制头和 114 字节姿势包](../current/pc/v8_flow.py)。PC 队列耗时不能替代真实板间时延。
@@ -61,7 +61,7 @@ Windows，Python 3.14.0、NumPy 2.5.5、OpenCV contrib 5.1.0.95、MediaPipe 0.10
 
 ## 复现、下一步与回退
 
-以下命令从 `current` 运行，按需要单独选择。`SESSION_NAME` 代表已导出并与拟合数据隔离的场次。先核对输入及输出目录，训练默认会更新同名产物。公开训练需要 [DD-Net 固定版本与数据](../current/full/README.md)，V9 训练前需核对[标签方向和权重](../history/v9/V9-training.md)。
+以下命令从 `current` 运行，按需要单独选择。`SESSION_NAME` 代表已导出并与拟合数据隔离的场次。先核对输入及输出目录，训练默认会更新同名产物。公开训练需要 [DD-Net 固定版本与数据](../current/full/README.zh-CN.md)，V9 训练前需核对[标签方向和权重](../history/v9/V9-training.md)。
 
 ```powershell
 python -m pc.v9_latency SESSION_NAME --seed 22964957 --dest "build/recheck-$(Get-Date -Format yyyyMMdd-HHmmss)"
@@ -75,5 +75,5 @@ python -m pc.v9_early_train
 ```
 
 1. 先人工核对候选和场次隔离，不能将提示或模型预测当真值。独立测两指和三指画圈、向下、左摆、握拳和空场，记录漏报、错向、重复、每分钟误触及 P50/P90。
-2. 分体实验曾连续两轮跟踪不稳定，空场仍有完整点位输出。关闭背景补选后尚未真人验收。保留暂停状态，新增采集需另行授权。个人模型验证后，再评估压缩、内存、功耗及真实 XIAO → StackChan 链路。
+2. 分体实验曾连续两轮跟踪不稳定，空场仍有完整点位输出。关闭背景补选后尚未真人验收。保留暂停状态，新增采集需另行授权。个人模型验证后，再评估压缩、内存、功耗及真实采集端到接收端的链路。
 3. 需要查看合并前的源码时，使用上方提交链接或 `git show 88b2ae4:full/README.md`。原工作区的 `python build/reorg-20261230/recover.py` 可在内存中核验原始 444 项，追加一个仓库外不存在的目录可重建旧布局。它依赖本地增量备份，不随 Git 分发。完整本地现场档案保存在 `build/publish-main-20261230/field-notes.md`。

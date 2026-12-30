@@ -41,7 +41,7 @@ $env:Path = "$PWD\build\teacher\Scripts;$env:Path"
 | [Live.cmd](Live.cmd) | 启动 V9 Early 并在本机记录点位，需要 [V9 权重与标定库](../history/v9/V9-training.md) |
 | [Live-V9-Turn.cmd](full/v9/Live-V9-Turn.cmd) · [Compare-V9-Turn.cmd](full/v9/Compare-V9-Turn.cmd) | 运行原调度基线或四路对照，详见 [V9 操作说明](full/v9/README.md) |
 | [Analyze-Local.cmd](full/Analyze-Local.cmd) | 读取已结束的 V9 场次，刷新 `build/full/local/inventory.json` 和 `candidates.csv`，不会启动训练 |
-| [Live-Full.cmd](full/Live-Full.cmd) | 加载 `build/full/personal/model.joblib`，也可用 `--model` 指定可信的个人模型。参见[训练方法](full/README.md)和[实验结果](full/results.md) |
-| [Live-XIAO-14.cmd](esp32/Live-XIAO-14.cmd) | 通过 USB 对接 180° 非镜像分体固件。先核对串口与 [ESP32 配置](esp32/README.md) |
+| [Live-Full.cmd](full/Live-Full.cmd) | 加载 `build/full/personal/model.joblib`，也可用 `--model` 指定可信的个人模型。参见[训练方法](full/README.zh-CN.md)和[实验结果](full/results.md) |
+| [Live-XIAO-14.cmd](esp32/Live-XIAO-14.cmd) | 通过 USB 对接 180° 非镜像分体固件。先核对串口与 [ESP32 配置](esp32/README.zh-CN.md) |
 
 [录制手势](docs/webcam.md) · [数据格式](docs/datasets.md) · [PC 代码](pc/) · [测试](tests/) · [工具](tools/) · [版本归档](../history/README.md)

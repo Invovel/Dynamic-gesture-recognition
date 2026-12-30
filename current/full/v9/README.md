@@ -1,6 +1,6 @@
 # V9 Early · 摄像头基线
 
-[完整版训练](../) · [版本归档](../../../history/) · [训练和回放报告](../../../history/v9/V9-training.md)
+[Full 版训练](../README.zh-CN.md) · [版本归档](../../../history/) · [训练和回放报告](../../../history/v9/V9-training.md)
 
 V9 是对照实验和现有预览的入口。准备好 [PC 依赖](../../pc/requirements.txt)、[手部模型](../../../Models/README.md)、本地个人标定库和 [V9 权重](../../../history/v9/V9-training.md) 后，在本目录双击启动脚本。脚本会切回 `current` 目录。
 

@@ -1,22 +1,21 @@
-# ESP32 · 精简版
+# ESP32 · Embedded gesture recognition
 
-[返回首页](../README.zh-CN.md) · [完整版](../full/) · [端侧试训记录](ESP32手势试训.md)
+**English** · [简体中文](README.zh-CN.md) · [Project home](../../README.md) · [Windows guide](../README.md) · [Full](../full/README.md)
 
-这里保留已开发的端侧原型。现有程序能分别验证传输、相机和部分推理环节。整套识别固件及 Full 的压缩权重尚待开发。
+The [camera prototype](camera_bench/) sends 14 landmarks and a derived palm center over USB to a PC. **StackChan is optional.** The split build has compiled locally. A complete two-board recognizer and compressed Full weights remain under development.
 
-| 路径 | 内容 |
-|---|---|
-| [camera_bench](camera_bench/) · [Live-XIAO-14.cmd](Live-XIAO-14.cmd) | 本地 XIAO 分体实验，180° 非镜像，USB 传 14＋1 点至 PC。构建用 `./esp32/camera_bench/build.ps1 -SplitOnly`，输出到 `build/camera_bench_current`。见[现场记录](../../history/v9/field-notes.md)。 |
-| [xiao](xiao/) | XIAO ESP32-S3 Sense 采集、学生模型和 ROI 头文件 |
-| [stackchan](stackchan/) | 复核、权限和移动分析示例 |
-| [frame.hpp](frame.hpp) | 早期 14＋1 点、84 字节帧协议。V9 的 PC 模拟包格式另见[协议说明](../../history/v9/V9-bursts.md)。 |
-| [edge_bench](edge_bench/) | ESP-IDF 合成输入计时，需本地生成的权重头文件 |
-| [camera_probe](camera_probe/) | 相机探针，需本地 ESP JPEG 组件和 esp32-camera |
-| [Read-XIAO-Probe.cmd](Read-XIAO-Probe.cmd) | Windows 只读探针。先检查脚本内 ESP-IDF Python 路径和串口号。 |
+## Suggested hardware
 
-## 在电脑上检查协议
+| Role | Example | What to check when changing devices |
+|---|---|---|
+| Camera and landmark extraction | XIAO ESP32-S3 Sense with OV3660 | Camera driver, GPIO mapping, PSRAM, Flash and USB interface |
+| Review and display | PC for the current USB preview, StackChan as an optional embedded reference | Packet decoding, memory budget, timing and output permissions |
 
-在 `current` 目录运行以下命令。没有私人标注时只运行合成测试。
+The [capture](xiao/) and [receiver](stackchan/) directories retain their original names. Other boards require adaptation and validation. Review the [target settings](camera_bench/sdkconfig.defaults), [camera pins](camera_bench/main/split.cpp) and [build script](camera_bench/build.ps1) first. The current build targets ESP32-S3 with 8 MB Flash and octal PSRAM.
+
+## Test the protocol on a PC
+
+Run from `current/` with Python and a C++17 compiler. Without local labels, only synthetic cases run. The replay refreshes `build/points.txt`.
 
 ```sh
 python tests/replay.py
@@ -24,11 +23,18 @@ g++ -std=c++17 tests/test.cpp -o build/esp32-test
 ./build/esp32-test
 ```
 
-## 从 Full 裁切
+The [v1 packet](frame.hpp) contains 84 bytes. The split USB stream adds diagnostic framing. The [V9 PC queue](../../history/v9/V9-bursts.md) uses a separate format.
 
-1. 冻结已在独立场次验证的个人模型、点位映射、标签视角、训练划分和测试录像。公开 SHREC 结果单独归档。
-2. 使用相同输入比较完整轨迹、14＋1 点、两组三帧及一张备用帧。使用每一时刻已经观测到的证据，避免用完成后的动作替代在线前缀。
-3. 依次测试小型学生模型、量化和简化的等待成本表。复用 [edge_train](../pc/edge_train.py) 和 [edge_pack](../pc/edge_pack.py) 的端侧工具，先核对输入及权重格式。
-4. 同时核对混淆矩阵、取消与误触、P50/P90、峰值 RAM、Flash 和板端每帧耗时。与 Full 在相同测试集上对照后再决定替换范围。
+## Build and inspect
 
-[硬件预算](hardware-audit.md) · [ToF 融合](tof-fusion.md) · [既有摄像头实验](../../history/legacy/V4手势与感光测试.md)
+From `current/` on Windows, run `./esp32/camera_bench/build.ps1 -SplitOnly` with ESP-IDF 6.1, Clang 21, local camera components and generated weight headers. Output goes to `build/camera_bench_current/`. The script does not flash hardware.
+
+- [Split preview](Live-XIAO-14.cmd) requires matching 180° non-mirrored firmware. Check the USB port and Python paths first. See [field notes](../../history/v9/field-notes.md).
+- [Camera probe](camera_probe/) uses separate firmware, esp32-camera and ESP JPEG. [Read-XIAO-Probe.cmd](Read-XIAO-Probe.cmd) reads its diagnostics.
+- [Timing benchmark](edge_bench/) uses synthetic inputs and local weights.
+
+## Compare with Full
+
+Freeze the label convention, landmark mapping and held-out sessions. Compare complete trajectories, 14+1 points, two triplets and a reserve frame using only observations available at each decision. Test [student training](../pc/edge_train.py), [packing](../pc/edge_pack.py), quantization and waiting policies separately. Measure confusion, cancellation, false triggers, P50/P90 latency, peak RAM, Flash and time per frame on the target hardware.
+
+[Training notes](ESP32手势试训.md) · [Hardware budget](hardware-audit.md) · [ToF fusion](tof-fusion.md) · [Earlier camera tests](../../history/legacy/V4手势与感光测试.md)

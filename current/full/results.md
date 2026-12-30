@@ -1,6 +1,6 @@
 # Full 分类与提前判断 · SHREC 2017
 
-[训练说明](README.md) · [数据来源](../docs/datasets.md) · [V9 真人点位回放](../../history/v9/V9-training.md)
+[训练说明](README.zh-CN.md) · [数据来源](../docs/datasets.md) · [V9 真人点位回放](../../history/v9/V9-training.md)
 
 同一批 840 段动作上，22 关节完整版在片段末帧多判对 40 段，按提前判断规则多判对 46 段。与首轮提前判断相比，中位观测时间增加 167 ms。和等到片段结束相比，当前提前判断节省 45.6% 的中位观测时间，少判对 8 段。
 

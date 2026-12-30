@@ -15,11 +15,13 @@ LATEST = '20261230_002532_081355'
 SEEDS = {LATEST:22964957, RECORDING:3368698584, SOURCE:3368698584, '20261229_200832_937726':22964957}
 
 
-def replay(source, seed, fast, timed):
+def replay(source, seed, fast, timed, *, early_model=None):
     bundle = active_bundle()
+    if fast and early_model is None:
+        early_model = EarlyModel()
     lane = Lane('assist',bundle/'bank',live=timed,bridge_turns=True,sampling_seed=seed,
                 timing_profiles=timing_profiles(bundle),turn_model=TurnModel.load(WEIGHTS),
-                early_model=EarlyModel() if fast else None)
+                early_model=early_model if fast else None)
     events = []
     try:
         with np.load(OUT/source/(source+'.npz')) as z:

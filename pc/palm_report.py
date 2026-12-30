@@ -76,15 +76,15 @@ summary{cursor:pointer}details{margin:15px 0}</style><header>GESTURES　/　V6�
     disk=sqlite3.connect(OUT/'palm.sqlite');dst.backup(disk);disk.close();dst.close()
     root=DB.parent
     with zipfile.ZipFile(OUT/'Palm_V6.zip','w',zipfile.ZIP_DEFLATED) as z:
-        for name in ['frame.hpp','xiao/landmarks.hpp','xiao/palm_capture.hpp','stackchan/palm_permission.hpp',
+        for name in ['esp32/frame.hpp','esp32/xiao/landmarks.hpp','esp32/xiao/palm_capture.hpp','esp32/stackchan/palm_permission.hpp',
                 'pc/v6_prepare.py','pc/v6_reference.py','pc/v6_marker.py','pc/v6_train.py','pc/teacher.py',
                 'pc/palm_trigger.py','pc/palm_replay.py','pc/palm_report.py','tests/palm_pair.cpp','tests/test_palm.py']:
             z.write(root/name,name)
-        for name in ['enhanced_0.pt','vision_0.pt']:z.write(OUT/name,'xiao/'+name)
-        z.write(OUT/'stack_bank.json','stackchan/stack_bank.json')
+        for name in ['enhanced_0.pt','vision_0.pt']:z.write(OUT/name,'esp32/xiao/'+name)
+        z.write(OUT/'stack_bank.json','esp32/stackchan/stack_bank.json')
         z.writestr('README.txt','''V6 离线开发包，不是可刷写固件。不含录像。
 两个视觉检查点是 PyTorch CPU 权重。enhanced_0.pt 对应 pc.v6_marker.model，vision_0.pt 对应 pc.v6_train.model。训练输入与坐标换算见 pc.v6_prepare、pc.v6_marker、pc.v6_train。0 表示全部样本训练版，复核使用逐录像留出版。
-StackChan 的模板在 stackchan/stack_bank.json，参考比对代码在 pc/palm_trigger.py。两个头文件只处理采样时序、消息和一次放行，不包含相机驱动、神经网络执行、物理通信或主机按键。按每个可信连接实例化，断开或失去在场信号时主动清空状态。
+StackChan 的模板在 esp32/stackchan/stack_bank.json，参考比对代码在 pc/palm_trigger.py。两个头文件只处理采样时序、消息和一次放行，不包含相机驱动、神经网络执行、物理通信或主机按键。按每个可信连接实例化，断开或失去在场信号时主动清空状态。
 本地完整工程可按 prepare、marker、marker --extended、train、palm_replay、palm_report 顺序运行对应 pc 模块。需历史 Database 与原始视频。单独验证 C++ 可编译 tests/palm_pair.cpp。
 ''')
 if __name__=='__main__':run()

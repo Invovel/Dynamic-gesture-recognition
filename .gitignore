@@ -8,3 +8,6 @@
 __pycache__/
 sdkconfig
 managed_components/
+
+# Local Full model artifacts
+*.joblib

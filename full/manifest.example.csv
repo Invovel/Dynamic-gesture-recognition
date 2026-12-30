@@ -1,0 +1,5 @@
+file,session,start,end,label,split
+../v9/comparison/S01/S01.npz,S01,20,49,left,train
+../v9/comparison/S01/S01.npz,S01,80,123,cw,train
+../v9/comparison/S02/S02.npz,S02,40,73,other,calibration
+../v9/comparison/S03/S03.npz,S03,15,56,ccw,test

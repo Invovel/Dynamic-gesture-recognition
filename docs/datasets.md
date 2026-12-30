@@ -48,7 +48,7 @@ Offsets are zero-based and stop is exclusive. Each file has its own offsets. The
 
 Use [the shot list](shot-list.csv) and keep the originals in Database/recordings/raw/. Copy [the segment header](segments-template.csv) to Database/recordings/segments.csv once. Add one row per interval. Store times in milliseconds from the start of the original clip. Use outcome values completed, reset, cancelled, negative or review. Leave unknown values empty. A negative clip can have one row covering its full duration.
 
-按[中文录制指引](../README.zh-CN.md)保留原片。每个时间段单独一行。completed 是有效动作，reset 是回位，cancelled 是中途取消，negative 是干扰或无动作，review 是待确认。时间按保存后的视频起点计算。没有测量的字段留空。训练用原片先征得参与者同意，尽量只拍手和前臂。未经确认不公开素材。
+按[中文录制指引](../history/guide.zh-CN.md)保留原片。每个时间段单独一行。completed 是有效动作，reset 是回位，cancelled 是中途取消，negative 是干扰或无动作，review 是待确认。时间按保存后的视频起点计算。没有测量的字段留空。训练用原片先征得参与者同意，尽量只拍手和前臂。未经确认不公开素材。
 
 No label or timestamp links any two public sources. Synchronized camera and ToF recordings from the target rig are still needed. 当前公开数据不能合成真实同步样本。
 ## v1 · 14+1 · 1.0–1.5 s

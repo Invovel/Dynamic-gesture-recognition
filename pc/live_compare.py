@@ -314,7 +314,7 @@ def panel(frame,lanes,score,ms,cost,source):
     if a.cam.c.get('sampling_seed') is not None:
         mode='单路模型＋白名单' if len(lanes)==1 else '四组均启用白名单'
         if a.early_model is not None:
-            mode='早期预测＋白名单'
+            mode='Full · 成本调度' if getattr(a.early_model,'domain',None)=='personal' else '早期预测＋白名单'
         hint=f"{mode}。5 顺时针、6 逆时针，做一次后空格结算。Esc 退出。仅预览。随机种子 {a.cam.c['sampling_seed']}"
     else:
         hint='先按 1 或 4，左手摊掌 3 帧后做一次动作，空格结算。Esc 退出    |    白名单辅助组计分，含预览建议，不发送键鼠'
@@ -353,7 +353,7 @@ def build_lanes(folder,seed=None,turn_model=None,single=False,early_model=None):
     return lanes
 
 
-def run(camera=0,clip=None,record=None,seed=None,turn_path=None,single=False,early=False):
+def run(camera=0,clip=None,record=None,seed=None,turn_path=None,single=False,early=False,early_model=None):
     if clip and record:
         raise ValueError('Live capture only')
     OUT.mkdir(parents=True,exist_ok=True)
@@ -365,7 +365,6 @@ def run(camera=0,clip=None,record=None,seed=None,turn_path=None,single=False,ear
         turn_model=TurnModel.load(turn_path)
         if seed is None:
             seed=secrets.randbits(32)
-    early_model=None
     if early:
         from pc.v9_early import EarlyModel
         early_model=EarlyModel()

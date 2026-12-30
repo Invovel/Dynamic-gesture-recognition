@@ -1,5 +1,5 @@
-#include "../xiao/landmarks.hpp"
-#include "../stackchan/analyzer.hpp"
+#include "../esp32/xiao/landmarks.hpp"
+#include "../esp32/stackchan/analyzer.hpp"
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>

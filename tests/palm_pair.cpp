@@ -1,5 +1,5 @@
-#include "../xiao/palm_capture.hpp"
-#include "../stackchan/palm_permission.hpp"
+#include "../esp32/xiao/palm_capture.hpp"
+#include "../esp32/stackchan/palm_permission.hpp"
 #include <cassert>
 #include <cstdio>
 using namespace gesture;

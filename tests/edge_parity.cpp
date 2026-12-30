@@ -1,5 +1,5 @@
-#include "../xiao/student.hpp"
-#include "../stackchan/review.hpp"
+#include "../esp32/xiao/student.hpp"
+#include "../esp32/stackchan/review.hpp"
 #include <cstdio>
 #include <cassert>
 #include <cmath>

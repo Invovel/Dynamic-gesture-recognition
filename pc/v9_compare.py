@@ -98,6 +98,9 @@ class Lane:
         from pc.v9_turn import summarize
         a=self.cam
         vote=a.early_vote=self.early_model.predict(a.samples)
+        # Full can defer an early offer. Normal VERIFY and the guard stay unchanged.
+        if vote.get('wait', False):
+            return False
         trace=summarize(a.samples)
         if not trace and vote['share']<=.5 and vote['label']!=vote['nearest']:
             return False

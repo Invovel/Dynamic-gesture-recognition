@@ -1,5 +1,5 @@
-#include "../xiao/palm_v7.hpp"
-#include "../stackchan/palm_v7.hpp"
+#include "../esp32/xiao/palm_v7.hpp"
+#include "../esp32/stackchan/palm_v7.hpp"
 #include <cassert>
 #include <iostream>
 #include <fstream>

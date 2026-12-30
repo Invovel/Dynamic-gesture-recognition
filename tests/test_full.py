@@ -107,3 +107,81 @@ class FullTests(unittest.TestCase):
             self.assertTrue(model.predict(trajectory(33)[:3])['wait'])
             joblib.dump(model, folder/'model.joblib')
             self.assertEqual(load_personal(folder/'model.joblib').domain, 'personal')
+
+    def test_motion_features_are_causal_and_keep_baseline_inputs(self):
+        samples = trajectory(33)
+        pose = np.random.default_rng(42).normal(size=(12, 22, 3))
+        for skeleton, size in [(None, 113), (pose, 1820)]:
+            before = checkpoints(samples, skeleton, dynamics=True)
+            self.assertTrue(np.isfinite(before).all())
+            self.assertGreater(before.shape[1], size)
+            np.testing.assert_array_equal(before[:, :size], checkpoints(samples, skeleton))
+            samples[-1].center[0] += 100
+            pose[6:] *= 3
+            after = checkpoints(samples, skeleton, dynamics=True)
+            np.testing.assert_array_equal(before[0], after[0])
+            self.assertFalse(np.array_equal(before[-1, size:], after[-1, size:]))
+
+    def test_exit_requires_stable_category_evidence_and_cost(self):
+        model = FullModel('personal', prefix_size=113)
+        model.forest.classes_ = np.array(['left', 'other', 'right'])
+        model.policy = [dict(wait=False) for _ in range(5)]
+        p = np.array([[.9, .1, 0], [.9, .1, 0], [.6, .4, 0], [0, 0, 1],
+                      [0, 0, 1], [0, 1, 0], [0, 1, 0]])
+        combined = p.copy()
+        combined[3] = [.55, 0, .45]
+        np.testing.assert_array_equal(model.eligible(p, combined, np.arange(7)*100), [0, 1, 0, 0, 0, 0, 0])
+        model.policy[-1]['wait'] = True
+        self.assertFalse(model.eligible(p, combined, np.arange(7)*100).any())
+
+    def test_personal_dual_model_roundtrip(self):
+        x = checkpoints(trajectory(33), dynamics=True)
+        rows = [('a', 'left', x), ('b', 'right', x+1)]
+        model = FullModel('personal', trees=4, prefix_size=113).fit(rows, rows)
+        self.assertEqual(model.completion.n_features_in_, x.shape[1]-64)
+        self.assertEqual(model.predict(trajectory(33)[:7])['reason'], 'need_history')
+        self.assertEqual(model.predict(trajectory(33))['label'], 'left')
+        with TemporaryDirectory() as temp:
+            path = Path(temp)/'model.joblib'
+            joblib.dump(model, path)
+            loaded = load_personal(path)
+            np.testing.assert_allclose(loaded.probabilities(rows), model.probabilities(rows))
+
+    def test_calibrated_minimum_observation_time(self):
+        model = FullModel('personal', prefix_size=113)
+        model.forest.classes_ = np.array(['left', 'right'])
+        model.policy = [dict(wait=False) for _ in range(5)]
+        p = np.array([[0., 1.], [0., 1.], [1., 0.], [1., 0.]])
+        x = np.zeros((4, 113))
+        x[:, 41] = [200, 300, 400, 500]
+        rows = [('a', 'left', x)]
+        self.assertEqual(model.calibrate_minimum(rows, [(p, p)]), 400)
+        model.delay_cost = 10.
+        self.assertEqual(model.calibrate_minimum(rows, [(p, p)]), 0)
+        model.minimum_ms = 400
+        self.assertEqual(model.predict(trajectory(33))['reason'], 'minimum_duration')
+
+    def test_early_offer_requires_agreement_with_receiver(self):
+        lane = Lane.__new__(Lane)
+        lane.cam = SimpleNamespace(samples=trajectory(33))
+        lane.rx, lane.guard, lane.early_model, lane.turn_model = Mock(), Mock(), Mock(), None
+        lane.early_model.predict.return_value = dict(wait=False, share=.9, label='left', nearest='')
+        lane.rx.push.return_value = SimpleNamespace(status='candidate', decision='right')
+        self.assertFalse(lane.check_prefix(b'', 363))
+        lane.rx.push.return_value = SimpleNamespace(status='candidate', decision='left')
+        self.assertTrue(lane.check_prefix(b'', 363))
+        lane.guard.check.assert_not_called()
+
+    def test_first_generation_personal_weights_still_predict(self):
+        x = checkpoints(trajectory(33))
+        rows = [('a', 'left', x), ('b', 'right', x+1)]
+        model = FullModel('personal', trees=4).fit(rows, rows)
+        del model.prefix_size, model.minimum_ms
+        self.assertEqual(model.predict(trajectory(33))['label'], 'left')
+
+    def test_no_early_trigger_for_interference(self):
+        model = FullModel('personal', prefix_size=113)
+        model.forest.classes_ = np.array(['other', 'right'])
+        model.policy = [dict(wait=False) for _ in range(5)]
+        p = np.array([[1., 0.], [1., 0.]])
+        self.assertFalse(model.eligible(p, p, [500, 600]).any())

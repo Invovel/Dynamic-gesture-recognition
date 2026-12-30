@@ -52,7 +52,11 @@ def calibrate(rows, scores, classes, delay_cost, min_actions=5):
 
 
 class FullModel:
-    def __init__(self, domain, delay_cost=.10, trees=128):
+    # Old V9-compatible artifacts have no completion head.
+    completion = None
+    minimum_ms = 0
+
+    def __init__(self, domain, delay_cost=.10, trees=128, *, prefix_size=None):
         if domain not in ('shrec', 'personal') or not np.isfinite(delay_cost) or delay_cost < 0:
             raise ValueError('Invalid domain or waiting cost')
         self.domain = domain
@@ -60,15 +64,69 @@ class FullModel:
         self.forest = ExtraTreesClassifier(n_estimators=trees, max_depth=18,
                                            random_state=42, n_jobs=1)
 
+        self.prefix_size = prefix_size
+        if prefix_size is not None:
+            self.completion = ExtraTreesClassifier(n_estimators=192, max_depth=18,
+                                                   random_state=42, n_jobs=1)
+
+    def completion_input(self, x):
+        return np.column_stack([x[:, :49], x[:, self.prefix_size:]])
+
+    def scores(self, x):
+        """The completion head only sees the currently observed prefix at inference."""
+        if self.completion is None:
+            prefix = self.forest.predict_proba(x)
+            return prefix, prefix
+        prefix = self.forest.predict_proba(x[:, :self.prefix_size])
+        complete = self.completion.predict_proba(self.completion_input(x))
+        return prefix, (prefix + complete) / 2
+
+    def predictions(self, rows):
+        offsets = np.cumsum([len(x) for _, _, x in rows])[:-1]
+        prefix, combined = self.scores(np.vstack([x for _, _, x in rows]))
+        return zip(np.split(prefix, offsets), np.split(combined, offsets), strict=True)
+
     def probabilities(self, rows):
-        p = self.forest.predict_proba(np.vstack([x for _, _, x in rows]))
-        return np.split(p, np.cumsum([len(x) for _, _, x in rows])[:-1])
+        return [combined for _, combined in self.predictions(rows)]
+
+    def eligible(self, prefix, combined, elapsed):
+        winners = combined.argmax(axis=1)
+        allowed = np.array([not self.policy[b]['wait'] for b in bins(prefix)])
+        allowed &= self.forest.classes_[winners] != 'other'
+        if self.completion is not None:
+            top = np.sort(prefix, axis=1)
+            allowed &= (top[:, -1] - top[:, -2] >= .45)
+            allowed &= prefix.argmax(axis=1) == winners
+            allowed &= np.r_[False, winners[1:] == winners[:-1]]
+        return allowed & (np.asarray(elapsed) >= self.minimum_ms - 1e-6)
+
+    def calibrate_minimum(self, rows, scores):
+        """Choose a minimum age for early offers by replaying the actual stop rule."""
+        candidates = np.arange(0, 801, 100)
+        costs = np.zeros(len(candidates))
+        for (_, truth, x), (prefix, combined) in zip(rows, scores, strict=True):
+            times = x[:, ELAPSED]
+            allowed = self.eligible(prefix, combined, times)
+            allowed[-1] = True  # the known end is the offline fallback
+            indices = np.flatnonzero(allowed)
+            idx = np.searchsorted(times[indices], candidates-1e-6)
+            stops = indices[np.minimum(idx, len(indices)-1)]
+            guesses = self.forest.classes_[combined[stops].argmax(axis=1)]
+            costs += (guesses != truth) + self.delay_cost * times[stops] / 1000
+        return int(candidates[costs.argmin()])
 
     def fit(self, train, calibration):
         x, y, w = training_arrays(train)
-        self.forest.fit(x, y, sample_weight=w)
-        self.policy = calibrate(calibration, self.probabilities(calibration),
-                                self.forest.classes_, self.delay_cost)
+        self.forest.fit(x[:, :self.prefix_size], y, sample_weight=w)
+        if self.completion is not None:
+            ends = np.cumsum([len(a) for _, _, a in train])-1
+            self.completion.fit(self.completion_input(x[ends]), y[ends])
+        scores = list(self.predictions(calibration))
+        forecasts = [p for p, _ in scores]
+        self.policy = calibrate(calibration, forecasts, self.forest.classes_, self.delay_cost)
+        self.minimum_ms = 0
+        if self.completion is not None:
+            self.minimum_ms = self.calibrate_minimum(calibration, scores)
         if self.domain == 'personal':
             self.scale = np.maximum(x.std(axis=0), 1e-6)
             self.paths = x / self.scale
@@ -94,14 +152,25 @@ class FullModel:
             raise ValueError('SHREC weights cannot be used for camera gestures')
         if len(samples) < 6:
             return dict(wait=True, label='', reason='short_prefix')
-        row = describe(samples)
-        scores = self.forest.predict_proba(row[None])
-        label = str(self.forest.classes_[scores.argmax()])
-        bucket = int(bins(scores)[0])
+        samples = list(samples)
+        if samples[-1].ms-samples[0].ms < self.minimum_ms - 1e-6:
+            return dict(wait=True, label='', reason='minimum_duration')
+        row = describe(samples, dynamics=self.completion is not None)
+        x = row[None]
+        if self.completion is not None:
+            # Match the training interval even when the camera frame rate varies.
+            prior = next((i for i in range(len(samples)-2, 4, -1)
+                          if samples[-1].ms-samples[i].ms >= 100-1e-6), None)
+            if prior is None:
+                return dict(wait=True, label='', reason='need_history')
+            x = np.stack([describe(samples[:prior+1], dynamics=True), row])
+        prefix, combined = self.scores(x)
+        label = str(self.forest.classes_[combined[-1].argmax()])
+        bucket = int(bins(prefix)[-1])
         idx, distance = self.nearest(row)
         nearest = str(self.labels[idx])
         if distance > self.radii.get(nearest, -1):
             nearest = ''
-        return dict(label=label, share=float(scores.max()), nearest=nearest,
+        return dict(label=label, share=float(prefix[-1].max()), nearest=nearest,
                     reference=str(self.ids[idx]), distance=distance, bucket=bucket,
-                    wait=label == 'other' or self.policy[bucket]['wait'])
+                    wait=not bool(self.eligible(prefix, combined, x[:, ELAPSED])[-1]))

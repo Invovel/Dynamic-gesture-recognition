@@ -2,9 +2,10 @@
 import numpy as np
 
 from pc.v9_early import prefix_features
+from .motion import motion_features
 
 
-def describe(samples):
+def describe(samples, *, dynamics=False):
     samples = list(samples)
     t = np.array([s.ms for s in samples], dtype=float)
     if len(t) < 6 or not np.isfinite(t).all() or (np.diff(t) <= 0).any():
@@ -29,10 +30,14 @@ def describe(samples):
     # Preserve trajectory order even for strokes with the same area and endpoints.
     knots = np.linspace(0, t[-1], 8)
     path = np.array([np.interp(knots, t, c) for c in xy.reshape(len(t), -1).T])
+    if dynamics:
+        points = path.T.reshape(8, 4, 2)
+        summary = motion_features(points, points[:, 0], [0, 1, 2, 3], 1.)
+        return np.concatenate([prefix_features(samples), timing, path.ravel(), summary])
     return np.concatenate([prefix_features(samples), timing, path.ravel()])
 
 
-def skeleton_features(pose):
+def skeleton_features(pose, *, dynamics=False):
     """SHREC-only world coordinates. Sample motion and joint distances within the prefix."""
     knots = np.rint(np.linspace(0, len(pose)-1, 8)).astype(int)
     p = pose[knots].astype(float)
@@ -44,19 +49,24 @@ def skeleton_features(pose):
     anchor = p[:, [0, 1, 5, 9, 13, 17, 21]]
     i, j = np.triu_indices(anchor.shape[1], 1)
     distances = np.linalg.norm(anchor[:, i] - anchor[:, j], axis=2) / scale
-    return np.concatenate([motion.ravel(), relative.ravel(), np.diff(motion, axis=0).ravel(),
+    base = np.concatenate([motion.ravel(), relative.ravel(), np.diff(motion, axis=0).ravel(),
                            distances.ravel(), (distances[-1]-distances[0])])
+    if not dynamics:
+        return base
+    summary = motion_features(p, palm, [0, 1, 5, 9, 13, 17, 21], scale)
+    return np.concatenate([base, summary])
 
 
-def checkpoints(samples, skeleton=None):
+def checkpoints(samples, skeleton=None, *, dynamics=False):
     """One prefix at each 100 ms opportunity plus the known offline clip end."""
     next_ms = -np.inf
     rows = []
     for i in range(5, len(samples)):
         if samples[i].ms >= next_ms or i == len(samples)-1:
-            row = describe(samples[:i+1])
+            row = describe(samples[:i+1], dynamics=dynamics and skeleton is None)
             if skeleton is not None:
-                row = np.concatenate([row, skeleton_features(skeleton[:i+1])])
+                track = skeleton_features(skeleton[:i+1], dynamics=dynamics)
+                row = np.concatenate([row, track])
             rows.append(row)
             next_ms = samples[i].ms + 100 - 1e-6
     if not rows:

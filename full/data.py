@@ -10,15 +10,16 @@ from pc.v9_trajectory import Sample
 from tools.select_v1 import LABELS as PUBLIC_LABELS, project
 from tools.sampling_study import load
 from .features import checkpoints
+from .recordings import read_stream
 
 
-def public(split, compact=False):
+def public(split, compact=False, *, dynamics=False):
     poses, labels = load(split)
     for i, (pose, label) in enumerate(zip(poses, labels, strict=True)):
         # Map metres to a common pixel scale and flip the vertical world axis.
         points = project(pose) * [1000/640, -1000/360, 1000/640]
         samples = [Sample.observe(j*1000/30, p, features(p)) for j, p in enumerate(points)]
-        yield f'{split}-{i}', PUBLIC_LABELS[label-1], checkpoints(samples, None if compact else pose)
+        yield f'{split}-{i}', PUBLIC_LABELS[label-1], checkpoints(samples, None if compact else pose, dynamics=dynamics)
 
 
 def observations(data, start, end):
@@ -37,10 +38,10 @@ def observations(data, start, end):
     return result
 
 
-def personal(manifest):
+def personal(manifest, *, dynamics=False):
     """A recording belongs to exactly one session, a session to one split."""
     groups = {name: [] for name in ('train', 'calibration', 'test')}
-    sources, sessions = {}, {}
+    sources, sessions, originals = {}, {}, {}
     with manifest.open(encoding='utf-8-sig', newline='') as stream:
         for row in csv.DictReader(stream):
             session, split, label = row['session'], row['split'], row['label']
@@ -49,17 +50,17 @@ def personal(manifest):
             path = (manifest.parent / row['file']).resolve()
             if sessions.setdefault(session, split) != split:
                 raise ValueError('Session split across partitions')
+            # Exported V9 x/x.npz and its source x.sqlite are the same recording.
+            exported = path.suffix.lower() == '.npz' and path.parent.name == path.stem
+            original = path.parent if exported else path.with_suffix('')
+            if originals.setdefault(original, path) != path:
+                raise ValueError('Duplicate original and exported recording')
             owner, spans = sources.setdefault(path, (session, []))
             if owner != session:
                 raise ValueError('Recording reused across sessions')
             spans.append((int(row['start']), int(row['end']), label))
     for path, (session, spans) in sources.items():
-        with np.load(path, allow_pickle=False) as z:
-            data = {key: z[key] for key in ('points', 'side', 'ms')}
-        ms, points, sides = data['ms'], data['points'], data['side']
-        if (ms.ndim != 1 or not np.isfinite(ms).all() or np.any(np.diff(ms.astype(float)) <= 0)
-                or sides.ndim != 2 or len(sides) != len(ms) or points.shape != (*sides.shape, 21, 3)):
-            raise ValueError(f'Invalid V9 point stream in {path.name}')
+        data, _ = read_stream(path)
         previous = -1
         for start, end, label in sorted(spans):
             if not previous < start <= end < len(data['ms']):
@@ -67,7 +68,9 @@ def personal(manifest):
             previous = end
             samples = observations(data, start, end)
             uid = f'{session}/{path.name}:{start}-{end}'
-            groups[sessions[session]].append((uid, label, checkpoints(samples)))
+            if len(samples) < 6:
+                raise ValueError(f'{uid} has only {len(samples)} usable frames, need at least 6')
+            groups[sessions[session]].append((uid, label, checkpoints(samples, dynamics=dynamics)))
     if not all(groups.values()):
         raise ValueError('Need separate training, calibration and test sessions')
     trained = {label for _, label, _ in groups['train']}
